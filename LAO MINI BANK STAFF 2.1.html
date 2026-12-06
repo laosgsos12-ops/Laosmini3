@@ -1,0 +1,3381 @@
+<!DOCTYPE html>
+<html lang="lo" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090D16" />
+  <title>LAO MINI BANK STAFF 2.1 — Enterprise Banking Portal</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+Lao:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Lao"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Noto Sans Lao"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Noto Sans Lao', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', 'Noto Sans Lao', monospace;
+    }
+    body {
+      background-color: #090D16;
+      color: #F1F5F9;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .pixel-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 18px 40px -15px rgba(0, 0, 0, 0.55);
+    }
+    .pixel-elevated {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.85), rgba(15, 23, 42, 0.92));
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.1),
+        0 20px 44px -14px rgba(2, 6, 23, 0.75);
+    }
+    @keyframes scanLaser {
+      0% { top: 10%; opacity: 0.45; }
+      50% { top: 86%; opacity: 1; }
+      100% { top: 10%; opacity: 0.45; }
+    }
+    .qr-laser-line {
+      animation: scanLaser 2.2s ease-in-out infinite;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.2.0",
+        "react-dom": "https://esm.sh/react-dom@18.2.0",
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+        "lucide-react": "https://esm.sh/lucide-react@0.378.0?deps=react@18.2.0",
+        "jsqr": "https://esm.sh/jsqr@1.4.0",
+        "firebase/app": "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js",
+        "firebase/auth": "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js",
+        "firebase/firestore": "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js",
+        "firebase/functions": "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-[#090D16] text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel" data-type="module">
+    import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { createPortal } from 'react-dom';
+    import jsQR from 'jsqr';
+    import { initializeApp, getApps } from 'firebase/app';
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithEmailAndPassword,
+      onAuthStateChanged,
+      signOut
+    } from 'firebase/auth';
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      collection,
+      runTransaction
+    } from 'firebase/firestore';
+    import { getFunctions, httpsCallable } from 'firebase/functions';
+    import {
+      ShieldCheck, Users, CreditCard, Megaphone, Sliders, FileText,
+      LogIn, LogOut, Search, CheckCircle2, XCircle, AlertTriangle,
+      Activity, Lock, Unlock, Trash2, Wrench, Building2,
+      ShieldAlert, RefreshCw, QrCode, Camera, Image as ImageIcon,
+      ArrowDownLeft, ArrowUpRight, Wallet, Receipt, Eye, X,
+      Copy, Check, UserCheck, Ban, Sparkles, Menu, ChevronRight, ScanLine
+    } from 'lucide-react';
+
+    // ============================================================================
+    // 1. FIREBASE INITIALIZATION (SAME PROJECT & COLLECTIONS AS CUSTOMER APP)
+    // ============================================================================
+    const appId = typeof window.__app_id !== 'undefined' ? window.__app_id : 'lao-mini-bank-v1';
+    const firebaseConfig = {
+      apiKey: "AIzaSyD7Je7mibsAx5RyAC39f_EDA-PkVSUP8dk",
+      authDomain: "lao-mini-bank.firebaseapp.com",
+      projectId: "lao-mini-bank",
+      storageBucket: "lao-mini-bank.firebasestorage.app",
+      messagingSenderId: "181051247644",
+      appId: "1:181051247644:web:8d6f90b50508dd243923d9",
+      measurementId: "G-SQ6QQTEYYQ"
+    };
+
+    const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const functionsClient = getFunctions(app);
+
+    const BRANCH_LIST = [
+      'ສຳນັກງານໃຫຍ່ ນະຄອນຫຼວງວຽງຈັນ',
+      'ສາຂາ ຕະຫຼາດເຊົ້າ (ວຽງຈັນ)',
+      'ສາຂາ ຫຼວງພະບາງ',
+      'ສາຂາ ສະຫວັນນະເຂດ',
+      'ສາຂາ ຈຳປາສັກ (ປາກເຊ)',
+      'ສາຂາ ອຸດົມໄຊ'
+    ];
+
+    const ROLE_PERMISSIONS = {
+      ADMIN: {
+        label: 'ຜູ້ບໍລິຫານລະບົບສູງສຸດ (ADMIN)',
+        badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+        canDeposit: true,
+        canManageStaff: true,
+        canControlSystem: true,
+        canManageAnnouncements: true,
+        canApproveCards: true,
+        canApproveCardDeletions: true,
+        canSuspendCustomers: true,
+        canViewAuditLogs: true
+      },
+      MANAGER: {
+        label: 'ຜູ້ຈັດການສາຂາ (MANAGER)',
+        badgeClass: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40',
+        canDeposit: true,
+        canManageStaff: false,
+        canControlSystem: false,
+        canManageAnnouncements: true,
+        canApproveCards: true,
+        canApproveCardDeletions: true,
+        canSuspendCustomers: true,
+        canViewAuditLogs: true
+      },
+      STAFF: {
+        label: 'ພະນັກງານບໍລິການ (STAFF)',
+        badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
+        canDeposit: true,
+        canManageStaff: false,
+        canControlSystem: false,
+        canManageAnnouncements: false,
+        canApproveCards: true,
+        canApproveCardDeletions: true,
+        canSuspendCustomers: false,
+        canViewAuditLogs: false
+      }
+    };
+
+    // ============================================================================
+    // 2. HELPERS, QR VALIDATOR & MAIN 1X CAMERA ENGINE (PART 2 & PART 5)
+    // ============================================================================
+    function formatLAK(amount) {
+      return `${String(Math.round(Number(amount || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} ₭`;
+    }
+
+    function formatAccountNumber(acc) {
+      if (!acc) return '0000 0000 0000';
+      return String(acc).replace(/\s+/g, '').replace(/(\d{4})(?=\d)/g, '$1 ');
+    }
+
+    function fromLaoDigits(str) {
+      const lao = '໐໑໒໓໔໕໖໗໘໙';
+      return String(str || '').replace(/[໐-໙]/g, (ch) => String(lao.indexOf(ch)));
+    }
+
+    function formatThousandsInput(digits) {
+      return String(digits || '').replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '-';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function generateDepositTxId() {
+      const ts = Date.now().toString(36).toUpperCase();
+      const rnd = Math.random().toString(36).substring(2, 7).toUpperCase();
+      return `LMB-DEP-${ts}-${rnd}`;
+    }
+
+    // Strict Customer QR Parser (Part 2: separates Customer QR from Mini Mall QR, rejects sensitive data)
+    function parseCustomerSearchQr(rawString) {
+      if (!rawString || typeof rawString !== 'string') {
+        throw new Error('ບໍ່ພົບຂໍ້ມູນໃນ QR Code');
+      }
+      const trimmed = rawString.trim();
+      if (/pin|pinHash|secret|password/i.test(trimmed)) {
+        throw new Error('QR Code ບໍ່ປອດໄພ ຫຼື ບໍ່ຖືກຕ້ອງຕາມມາດຕະຖານ LAO MINI BANK');
+      }
+      if (trimmed.startsWith('laominibank://pay?')) {
+        throw new Error('ນີ້ແມ່ນ QR ຊຳລະເງິນ Mini Mall ບໍ່ສາມາດໃຊ້ຄົ້ນຫາບັນຊີລູກຄ້າໄດ້ (ກະລຸນາໃຫ້ລູກຄ້າເປີດ "QR ບັນຊີຂອງຂ້ອຍ")');
+      }
+      if (!trimmed.startsWith('laominibank://account?')) {
+        throw new Error('QR Code ນີ້ບໍ່ແມ່ນ QR ບັນຊີຂອງລະບົບ LAO MINI BANK');
+      }
+      const params = new URLSearchParams(trimmed.slice('laominibank://account?'.length));
+      const type = params.get('type');
+      const acc = (params.get('acc') || '').replace(/\s+/g, '');
+      if (type !== 'ACCOUNT_TRANSFER' || !/^\d{12}$/.test(acc)) {
+        throw new Error('ຮູບແບບເລກບັນຊີ 12 ຫຼັກໃນ QR ບໍ່ຖືກຕ້ອງ');
+      }
+      return {
+        accountNumber: acc,
+        accountId: params.get('accId') || '',
+        displayName: params.get('name') || '',
+        ref: params.get('ref') || ''
+      };
+    }
+
+    // Part 5: Deterministic Rear Camera Analyzer — Main 1x Only by Default, Never Auto-0.5x
+    function analyzeRearCameraDevices(videoDevices) {
+      const labeled = videoDevices.filter((d) => d.label && d.label.trim().length > 0);
+      const hasExposedLabels = labeled.length > 0;
+
+      const rearPool = videoDevices.filter((d) => {
+        const lbl = (d.label || '').toLowerCase();
+        return !(lbl.includes('front') || lbl.includes('user') || lbl.includes('selfie'));
+      });
+      const candidates = rearPool.length > 0 ? rearPool : videoDevices;
+
+      let main1x = null;
+      let ultraWide05x = null;
+
+      for (const dev of candidates) {
+        const lbl = (dev.label || '').toLowerCase();
+        const isUltra =
+          lbl.includes('ultra') ||
+          lbl.includes('0.5') ||
+          lbl.includes('0,5') ||
+          lbl.includes('camera2 2');
+        const isAux =
+          lbl.includes('macro') ||
+          lbl.includes('tele') ||
+          lbl.includes('3x') ||
+          lbl.includes('5x') ||
+          lbl.includes('10x') ||
+          lbl.includes('depth') ||
+          lbl.includes('bokeh') ||
+          lbl.includes('tof');
+
+        if (isUltra) {
+          if (!ultraWide05x) ultraWide05x = dev;
+        } else if (!isAux) {
+          // Prefer explicit main / camera2 0 if available
+          const isExplicitPrimary =
+            lbl.includes('main') ||
+            lbl.includes('primary') ||
+            lbl.includes('1x') ||
+            lbl.includes('camera2 0');
+          if (!main1x || isExplicitPrimary) {
+            main1x = dev;
+          }
+        }
+      }
+
+      const isLensVerified =
+        hasExposedLabels &&
+        Boolean(main1x) &&
+        !(main1x.label || '').toLowerCase().includes('ultra') &&
+        !(main1x.label || '').toLowerCase().includes('0.5');
+
+      return {
+        main1x,
+        ultraWide05x,
+        hasExposedLabels,
+        isLensVerified,
+        supportsUltraWideSwitch: Boolean(
+          isLensVerified &&
+          main1x &&
+          ultraWide05x &&
+          main1x.deviceId &&
+          ultraWide05x.deviceId &&
+          main1x.deviceId !== ultraWide05x.deviceId
+        )
+      };
+    }
+
+    function verifyStreamCapabilitiesIsMain1x(stream) {
+      try {
+        const track = stream?.getVideoTracks?.()[0];
+        if (!track) return { verified: false, isUltraWide: false };
+        const label = (track.label || '').toLowerCase();
+        if (label.includes('ultra') || label.includes('0.5') || label.includes('0,5')) {
+          return { verified: false, isUltraWide: true };
+        }
+        const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
+        if (caps?.zoom && typeof caps.zoom.min === 'number') {
+          if (caps.zoom.min < 0.85) {
+            return { verified: false, isUltraWide: true };
+          }
+          if (caps.zoom.min >= 0.95) {
+            return { verified: true, isUltraWide: false };
+          }
+        }
+        if (label.includes('camera2 0') || label.includes('main') || label.includes('primary')) {
+          return { verified: true, isUltraWide: false };
+        }
+        return { verified: false, isUltraWide: false };
+      } catch (_) {
+        return { verified: false, isUltraWide: false };
+      }
+    }
+
+    function mapCameraErrorToLao(err) {
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        return 'ການເຂົ້າເຖິງກ້ອງຖືກປະຕິເສດ (Permission Denied) — ກະລຸນາອະນຸຍາດສິດກ້ອງໃນການຕັ້ງຄ່າເບຣົາເຊີ';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+        return 'ບໍ່ພົບກ້ອງຫຼັງຫຼັກ 1x ໃນອຸປະກອນນີ້ (Camera Not Found) — ສາມາດເລືອກຮູບ QR ຈາກຄັງຮູບແທນໄດ້';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'ກ້ອງຖ່າຍຮູບກຳລັງຖືກໃຊ້ງານໂດຍແອັບອື່ນ ກະລຸນາປິດແອັບອື່ນແລ້ວລອງໃໝ່';
+      }
+      return 'ບໍ່ສາມາດເປີດກ້ອງສະແກນ QR ໄດ້ ກະລຸນາກວດສອບສິດກ້ອງ ຫຼື ເລືອກຮູບ QR ຈາກຄັງຮູບ';
+    }
+
+    // ============================================================================
+    // 3. STAFF QR SCANNER MODAL COMPONENT (MAIN 1X ONLY BY DEFAULT)
+    // ============================================================================
+    function StaffQrScannerModal({ isOpen, onClose, onCustomerResolved, title = 'ສະແກນ QR ບັນຊີລູກຄ້າ' }) {
+      const [cameraActive, setCameraActive] = useState(false);
+      const [isOpening, setIsOpening] = useState(false);
+      const [cameraError, setCameraError] = useState('');
+      const [lensStatus, setLensStatus] = useState({ verified: false, mode: '1x', warning: '' });
+      const [lensInventory, setLensInventory] = useState({ supportsUltraWideSwitch: false });
+      const [manualAcc, setManualAcc] = useState('');
+      const [isSearching, setIsSearching] = useState(false);
+
+      const videoRef = useRef(null);
+      const canvasRef = useRef(null);
+      const streamRef = useRef(null);
+      const rafRef = useRef(null);
+      const lockRef = useRef(false);
+
+      const stopStreamCompletely = useCallback(() => {
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        if (streamRef.current) {
+          try {
+            streamRef.current.getTracks().forEach((track) => track.stop());
+          } catch (_) {}
+          streamRef.current = null;
+        }
+        if (videoRef.current) {
+          try {
+            videoRef.current.pause();
+            videoRef.current.srcObject = null;
+          } catch (_) {}
+        }
+        setCameraActive(false);
+        setIsOpening(false);
+        lockRef.current = false;
+      }, []);
+
+      useEffect(() => {
+        if (!isOpen) {
+          stopStreamCompletely();
+          setCameraError('');
+          setLensStatus({ verified: false, mode: '1x', warning: '' });
+        }
+        const handleVisibility = () => {
+          if (document.hidden) stopStreamCompletely();
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => {
+          document.removeEventListener('visibilitychange', handleVisibility);
+          stopStreamCompletely();
+        };
+      }, [isOpen, stopStreamCompletely]);
+
+      const verifyAndLoadCustomerByAccount = useCallback(
+        async (rawAccNumber) => {
+          const cleanAcc = String(rawAccNumber || '').replace(/\s+/g, '');
+          if (!/^\d{12}$/.test(cleanAcc)) {
+            setCameraError('ເລກບັນຊີຕ້ອງເປັນຕົວເລກ 12 ຫຼັກເທົ່ານັ້ນ');
+            return;
+          }
+          setIsSearching(true);
+          setCameraError('');
+          try {
+            const pubSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'public_accounts', cleanAcc));
+            if (!pubSnap.exists()) {
+              setCameraError(`ບໍ່ພົບບັນຊີເລກທີ ${formatAccountNumber(cleanAcc)} ໃນລະບົບ LAO MINI BANK`);
+              setIsSearching(false);
+              return;
+            }
+            const pubData = pubSnap.data();
+            const fullAccSnap = await getDoc(doc(db, 'artifacts', appId, 'users', pubData.uid, 'profile', 'account'));
+            if (!fullAccSnap.exists()) {
+              setCameraError('ບໍ່ພົບຂໍ້ມູນໂປຣໄຟລ໌ຫຼັກຂອງບັນຊີລູກຄ້ານີ້');
+              setIsSearching(false);
+              return;
+            }
+            const cardsSnap = await getDocs(collection(db, 'artifacts', appId, 'users', pubData.uid, 'virtual_cards'));
+            const activeCards = cardsSnap.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .filter((c) => c.status !== 'DELETED' && c.status !== 'REMOVED');
+
+            stopStreamCompletely();
+            onCustomerResolved({
+              ...pubData,
+              ...fullAccSnap.data(),
+              uid: pubData.uid,
+              cards: activeCards
+            });
+            onClose();
+          } catch (err) {
+            setCameraError(err?.message || 'ເກີດຂໍ້ຜິດພາດໃນການຄົ້ນຫາບັນຊີລູກຄ້າ');
+          } finally {
+            setIsSearching(false);
+          }
+        },
+        [onCustomerResolved, onClose, stopStreamCompletely]
+      );
+
+      const startScannerWithLens = async (targetMode = '1x') => {
+        if (lockRef.current) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setCameraError('ເບຣົາເຊີນີ້ບໍ່ຮອງຮັບການເປີດກ້ອງຖ່າຍຮູບ');
+          return;
+        }
+
+        stopStreamCompletely();
+        lockRef.current = true;
+        setIsOpening(true);
+        setCameraError('');
+
+        try {
+          let devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+          if (!devices.some((d) => d.label && d.label.trim().length > 0)) {
+            const warmStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: 'environment' } },
+              audio: false
+            });
+            warmStream.getTracks().forEach((tr) => tr.stop());
+            devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+          }
+
+          const analyzed = analyzeRearCameraDevices(devices);
+          setLensInventory({ supportsUltraWideSwitch: analyzed.supportsUltraWideSwitch });
+
+          // Never auto-select 0.5x unless user explicitly clicked '0.5x' AND it was genuinely detected
+          const useUltra = targetMode === '0.5x' && analyzed.supportsUltraWideSwitch && analyzed.ultraWide05x;
+          const chosenDevice = useUltra ? analyzed.ultraWide05x : analyzed.main1x;
+
+          const constraints = chosenDevice?.deviceId
+            ? {
+                video: {
+                  deviceId: { exact: chosenDevice.deviceId },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 }
+                },
+                audio: false
+              }
+            : {
+                video: {
+                  facingMode: { ideal: 'environment' },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 }
+                },
+                audio: false
+              };
+
+          let stream = await navigator.mediaDevices.getUserMedia(constraints);
+          const capCheck = verifyStreamCapabilitiesIsMain1x(stream);
+
+          // If default 1x was requested, but stream reports Ultra-wide zoom < 0.85, switch to main1x deviceId
+          if (!useUltra && capCheck.isUltraWide && analyzed.main1x?.deviceId) {
+            stream.getTracks().forEach((t) => t.stop());
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: analyzed.main1x.deviceId } },
+              audio: false
+            });
+          }
+
+          const finalCapCheck = verifyStreamCapabilitiesIsMain1x(stream);
+          const confirmed1x = !useUltra && (analyzed.isLensVerified || finalCapCheck.verified) && !finalCapCheck.isUltraWide;
+
+          setLensStatus({
+            verified: confirmed1x,
+            mode: useUltra ? '0.5x' : '1x',
+            warning:
+              !useUltra && !confirmed1x
+                ? 'ເບຣົາເຊີບໍ່ສາມາດຢືນຢັນເລນ Main 1x ໄດ້ຢ່າງແນ່ນອນ — ກະລຸນາກວດສອບພາບກ້ອງດ້ວຍຕົນເອງ (ບໍ່ໄດ້ສະແດງປ້າຍ Main 1x ເພາະຍັງບໍ່ຢືນຢັນ)'
+                : ''
+          });
+
+          streamRef.current = stream;
+          setCameraActive(true);
+          setIsOpening(false);
+          lockRef.current = false;
+
+          setTimeout(() => {
+            if (!videoRef.current || !streamRef.current) return;
+            videoRef.current.srcObject = stream;
+            videoRef.current.play().catch(() => {});
+
+            const scanFrame = () => {
+              if (!videoRef.current || !canvasRef.current || !streamRef.current) return;
+              const video = videoRef.current;
+              if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+                const canvas = canvasRef.current;
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const code = jsQR(imgData.data, canvas.width, canvas.height);
+                if (code?.data) {
+                  try {
+                    const parsed = parseCustomerSearchQr(code.data);
+                    stopStreamCompletely();
+                    verifyAndLoadCustomerByAccount(parsed.accountNumber);
+                    return;
+                  } catch (qrErr) {
+                    stopStreamCompletely();
+                    setCameraError(qrErr.message);
+                    return;
+                  }
+                }
+              }
+              rafRef.current = requestAnimationFrame(scanFrame);
+            };
+            rafRef.current = requestAnimationFrame(scanFrame);
+          }, 120);
+        } catch (err) {
+          stopStreamCompletely();
+          setCameraError(mapCameraErrorToLao(err));
+        }
+      };
+
+      const handleUploadQrImage = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        stopStreamCompletely();
+        setCameraError('');
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+            if (!code?.data) {
+              setCameraError('ບໍ່ພົບ QR Code ໃນຮູບພາບນີ້ ກະລຸນາເລືອກຮູບທີ່ຊັດເຈນ');
+              return;
+            }
+            try {
+              const parsed = parseCustomerSearchQr(code.data);
+              verifyAndLoadCustomerByAccount(parsed.accountNumber);
+            } catch (qrErr) {
+              setCameraError(qrErr.message);
+            }
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      };
+
+      if (!isOpen) return null;
+
+      return createPortal(
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => { stopStreamCompletely(); onClose(); }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-lg w-full rounded-[32px] pixel-elevated p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-sky-500/20 border border-sky-400/30 text-sky-400 flex items-center justify-center">
+                  <QrCode className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-white">{title}</h3>
+                  <p className="text-[11px] text-slate-400">ຮອງຮັບສະເພາະ QR ບັນຊີລູກຄ້າ LAO MINI BANK</p>
+                </div>
+              </div>
+              <button
+                onClick={() => { stopStreamCompletely(); onClose(); }}
+                className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Camera Viewport */}
+            <div className="relative overflow-hidden rounded-[26px] bg-slate-950 border-2 border-slate-700/80 aspect-square max-h-[300px] mx-auto flex items-center justify-center">
+              {cameraActive ? (
+                <>
+                  <video ref={videoRef} className="w-full h-full object-cover" playsInline muted />
+                  <canvas ref={canvasRef} className="hidden" />
+
+                  {/* Verified Lens Badge (ONLY shown if verified!) */}
+                  <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5">
+                    {lensStatus.mode === '0.5x' ? (
+                      <span className="px-2.5 py-1 rounded-full bg-amber-500/90 text-slate-950 font-extrabold text-[10px]">
+                        Ultra-wide 0.5x (ເລືອກເອງ)
+                      </span>
+                    ) : lensStatus.verified ? (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/90 text-slate-950 font-extrabold text-[10px]">
+                        ✓ Main 1x Verified
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-full bg-amber-500/90 text-slate-950 font-extrabold text-[10px]">
+                        ⚠ ບໍ່ສາມາດຢືນຢັນເລນໄດ້
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Optional 0.5x switch ONLY if genuinely detected & user clicks */}
+                  {lensInventory.supportsUltraWideSwitch && (
+                    <div className="absolute top-3 right-3 z-10 inline-flex rounded-full bg-black/75 p-0.5 border border-white/20">
+                      <button
+                        type="button"
+                        onClick={() => startScannerWithLens('1x')}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
+                          lensStatus.mode === '1x' ? 'bg-sky-400 text-slate-950' : 'text-white'
+                        }`}
+                      >
+                        Main 1x
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startScannerWithLens('0.5x')}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
+                          lensStatus.mode === '0.5x' ? 'bg-amber-400 text-slate-950' : 'text-white'
+                        }`}
+                      >
+                        0.5x
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="pointer-events-none absolute inset-8 border-2 border-sky-400/80 rounded-3xl">
+                    <div className="qr-laser-line absolute left-2 right-2 h-0.5 bg-sky-400" />
+                  </div>
+                </>
+              ) : (
+                <div className="text-center p-6 space-y-2.5 text-slate-400">
+                  <ScanLine className="w-10 h-10 mx-auto text-sky-400" />
+                  <p className="font-bold text-slate-200">ໃຫ້ລູກຄ້າເປີດ "QR ບັນຊີຂອງຂ້ອຍ" ໃນແອັບລູກຄ້າ</p>
+                  <p className="text-[11px]">ກ້ອງຈະເລີ່ມຕົ້ນດ້ວຍເລນຫຼັກ Main 1x ໂດຍອັດຕະໂນມັດ</p>
+                </div>
+              )}
+            </div>
+
+            {lensStatus.warning && (
+              <div className="rounded-2xl bg-amber-500/15 border border-amber-400/40 p-3 text-amber-200 text-[11px]">
+                {lensStatus.warning}
+              </div>
+            )}
+
+            {cameraError && (
+              <div className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3 text-rose-200 font-bold">
+                {cameraError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {!cameraActive ? (
+                <button
+                  type="button"
+                  disabled={isOpening || isSearching}
+                  onClick={() => startScannerWithLens('1x')}
+                  className="py-3 px-4 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <Camera className="w-4 h-4" />
+                  {isOpening ? 'ກຳລັງເປີດກ້ອງ...' : 'ເປີດກ້ອງສະແກນ QR'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={stopStreamCompletely}
+                  className="py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold flex items-center justify-center gap-2"
+                >
+                  <XCircle className="w-4 h-4" /> ປິດກ້ອງສະແກນ
+                </button>
+              )}
+
+              <label className="cursor-pointer py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold flex items-center justify-center gap-2">
+                <ImageIcon className="w-4 h-4 text-sky-400" />
+                <span>ເລືອກຮູບ QR ຈາກເຄື່ອງ</span>
+                <input type="file" accept="image/*" onChange={handleUploadQrImage} className="hidden" />
+              </label>
+            </div>
+
+            <div className="pt-2 border-t border-slate-800 space-y-2">
+              <p className="text-[11px] text-slate-400 font-bold">ຫຼື ປ້ອນເລກບັນຊີ 12 ຫຼັກໂດຍກົງ:</p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  maxLength={14}
+                  value={manualAcc}
+                  onChange={(e) => setManualAcc(e.target.value)}
+                  placeholder="8560 XXXX XXXX"
+                  className="flex-1 rounded-2xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 font-mono-code font-bold text-white"
+                />
+                <button
+                  type="button"
+                  disabled={isSearching}
+                  onClick={() => verifyAndLoadCustomerByAccount(manualAcc)}
+                  className="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold disabled:opacity-50"
+                >
+                  {isSearching ? 'ກຳລັງຄົ້ນຫາ...' : 'ຄົ້ນຫາ'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      );
+    }
+
+    // ============================================================================
+    // 4. MAIN ENTERPRISE STAFF APPLICATION
+    // ============================================================================
+    function StaffApp() {
+      const [user, setUser] = useState(null);
+      const [staffProfile, setStaffProfile] = useState(null);
+      const [authChecked, setAuthChecked] = useState(false);
+      const [accessDeniedInfo, setAccessDeniedInfo] = useState(null);
+      const [emailInput, setEmailInput] = useState('');
+      const [passwordInput, setPasswordInput] = useState('');
+      const [loginError, setLoginError] = useState('');
+      const [isSigningIn, setIsSigningIn] = useState(false);
+      const [copiedUid, setCopiedUid] = useState(false);
+
+      // Navigation & Mobile Drawer
+      const [activeSection, setActiveSection] = useState('dashboard');
+      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+      // Realtime Cloud Collections
+      const [customers, setCustomers] = useState([]);
+      const [cardRequests, setCardRequests] = useState([]);
+      const [cardDeletionRequests, setCardDeletionRequests] = useState([]);
+      const [announcements, setAnnouncements] = useState([]);
+      const [staffLogs, setStaffLogs] = useState([]);
+      const [staffDirectory, setStaffDirectory] = useState([]);
+      const [systemConfig, setSystemConfig] = useState({
+        maintenanceMode: false,
+        maintenanceMessage: '',
+        maintenanceEndTime: '',
+        disabledServices: { transfer: false, qr: false, mall: false, atm: false, cards: false }
+      });
+
+      // Cross-Section Selected Customer & QR Scanner States
+      const [depositPreselectedCustomer, setDepositPreselectedCustomer] = useState(null);
+      const [detailsModalCustomer, setDetailsModalCustomer] = useState(null);
+      const [qrScannerTarget, setQrScannerTarget] = useState(null); // 'DEPOSIT' | 'CUSTOMER_DETAILS' | null
+
+      const [toast, setToast] = useState(null);
+      const notify = useCallback((type, msg) => setToast({ id: Date.now(), type, msg }), []);
+
+      useEffect(() => {
+        if (!toast) return;
+        const t = setTimeout(() => setToast(null), 4500);
+        return () => clearTimeout(t);
+      }, [toast]);
+
+      // ==========================================================================
+      // PART 6 — STRICT ROLE-BASED ACCESS CONTROL (NO AUTO-ADMIN CREATION!)
+      // ==========================================================================
+      useEffect(() => {
+        const unsub = onAuthStateChanged(auth, async (currentUser) => {
+          setUser(currentUser);
+          setAccessDeniedInfo(null);
+
+          if (!currentUser) {
+            setStaffProfile(null);
+            setAuthChecked(true);
+            return;
+          }
+
+          try {
+            const staffRef = doc(db, 'artifacts', appId, 'public', 'data', 'staff', currentUser.uid);
+            const staffSnap = await getDoc(staffRef);
+
+            if (!staffSnap.exists()) {
+              setStaffProfile(null);
+              setAccessDeniedInfo({
+                uid: currentUser.uid,
+                email: currentUser.email || '-',
+                reason: 'ບັນຊີນີ້ຍັງບໍ່ໄດ້ຮັບການລົງທະບຽນສິດພະນັກງານໃນ Firestore (staff/{uid}). ລະບົບບໍ່ອະນຸຍາດໃຫ້ສ້າງສິດ ADMIN ອັດຕະໂນມັດ'
+              });
+              setAuthChecked(true);
+              return;
+            }
+
+            const docData = staffSnap.data() || {};
+            const validRoles = ['STAFF', 'MANAGER', 'ADMIN'];
+
+            if (docData.active !== true || !validRoles.includes(docData.role)) {
+              setStaffProfile(null);
+              setAccessDeniedInfo({
+                uid: currentUser.uid,
+                email: currentUser.email || docData.email || '-',
+                reason:
+                  docData.active !== true
+                    ? 'ບັນຊີພະນັກງານຂອງທ່ານຖືກປິດການໃຊ້ງານຊົ່ວຄາວ (active: false)'
+                    : `ບົດບາດສິດ "${docData.role || 'NONE'}" ບໍ່ຖືກຕ້ອງ`
+              });
+              setAuthChecked(true);
+              return;
+            }
+
+            // Preserve exact role (STAFF, MANAGER, or ADMIN) — NEVER escalate automatically
+            setStaffProfile({
+              uid: currentUser.uid,
+              email: currentUser.email || docData.email || '',
+              displayName:
+                docData.displayName ||
+                currentUser.displayName ||
+                (currentUser.email ? currentUser.email.split('@')[0] : 'ພະນັກງານທະນາຄານ'),
+              role: docData.role,
+              branch: docData.branch || 'ສຳນັກງານໃຫຍ່ ນະຄອນຫຼວງວຽງຈັນ',
+              active: true
+            });
+            setAuthChecked(true);
+          } catch (err) {
+            setStaffProfile(null);
+            setAccessDeniedInfo({
+              uid: currentUser.uid,
+              email: currentUser.email || '-',
+              reason: `ບໍ່ສາມາດກວດສອບສິດພະນັກງານຈາກ Firebase ได้: ${err?.message || 'Permission Denied'}`
+            });
+            setAuthChecked(true);
+          }
+        });
+
+        return () => unsub();
+      }, []);
+
+      const perms = staffProfile ? ROLE_PERMISSIONS[staffProfile.role] : null;
+
+      // ==========================================================================
+      // REALTIME FIRESTORE LISTENERS FOR AUTHORIZED STAFF
+      // ==========================================================================
+      useEffect(() => {
+        if (!staffProfile) return;
+
+        const unsubCustomers = onSnapshot(
+          collection(db, 'artifacts', appId, 'public', 'data', 'public_accounts'),
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            list.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+            setCustomers(list);
+          }
+        );
+
+        const unsubReqs = onSnapshot(
+          collection(db, 'artifacts', appId, 'public', 'data', 'card_requests'),
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            setCardRequests(list);
+          }
+        );
+
+        const unsubDelReqs = onSnapshot(
+          collection(db, 'artifacts', appId, 'public', 'data', 'card_deletion_requests'),
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            setCardDeletionRequests(list);
+          }
+        );
+
+        const unsubAnn = onSnapshot(
+          collection(db, 'artifacts', appId, 'public', 'data', 'announcements'),
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            setAnnouncements(list);
+          }
+        );
+
+        const unsubSys = onSnapshot(
+          doc(db, 'artifacts', appId, 'public', 'data', 'system_settings', 'config'),
+          (snap) => {
+            if (snap.exists()) setSystemConfig((prev) => ({ ...prev, ...snap.data() }));
+          }
+        );
+
+        const unsubLogs = onSnapshot(
+          collection(db, 'artifacts', appId, 'public', 'data', 'staff_logs'),
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            setStaffLogs(list);
+          }
+        );
+
+        const unsubStaffDir = onSnapshot(
+          collection(db, 'artifacts', appId, 'public', 'data', 'staff'),
+          (snap) => {
+            setStaffDirectory(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          }
+        );
+
+        return () => {
+          unsubCustomers();
+          unsubReqs();
+          unsubDelReqs();
+          unsubAnn();
+          unsubSys();
+          unsubLogs();
+          unsubStaffDir();
+        };
+      }, [staffProfile]);
+
+      const writeAuditLog = async (action, targetId, reason, details = '') => {
+        if (!staffProfile) return;
+        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'staff_logs'), {
+          staffUid: staffProfile.uid,
+          staffName: staffProfile.displayName,
+          staffRole: staffProfile.role,
+          branch: staffProfile.branch || '',
+          action,
+          targetId,
+          reason,
+          details,
+          createdAt: new Date().toISOString()
+        });
+      };
+
+      // ==========================================================================
+      // PHYSICAL CARD REQUESTS HANDLER (EXISTING SYSTEM PRESERVED)
+      // ==========================================================================
+      const handleUpdatePhysicalCardRequest = async (req, nextStatus, rejectReason = '') => {
+        if (!perms?.canApproveCards) return notify('error', 'ທ່ານບໍ່ມີສິດອະນຸມັດຄຳຂໍບັດ');
+        if (nextStatus === 'REJECTED' && !rejectReason.trim()) {
+          return notify('error', 'ກະລຸນາລະບຸເຫດຜົນການປະຕິເສດຄຳຂໍ');
+        }
+
+        try {
+          const reqRef = doc(db, 'artifacts', appId, 'public', 'data', 'card_requests', req.requestId);
+          await runTransaction(db, async (transaction) => {
+            const snap = await transaction.get(reqRef);
+            if (!snap.exists()) throw new Error('ບໍ່ພົບຄຳຂໍບັດ');
+            const nowIso = new Date().toISOString();
+
+            transaction.update(reqRef, {
+              status: nextStatus,
+              rejectReason: nextStatus === 'REJECTED' ? rejectReason : '',
+              processedByUid: staffProfile.uid,
+              processedByName: staffProfile.displayName,
+              updatedAt: nowIso
+            });
+
+            if (nextStatus === 'COLLECTED') {
+              const cardId = `PCARD-${req.requestId}`;
+              const cardRef = doc(db, 'artifacts', appId, 'users', req.uid, 'virtual_cards', cardId);
+              transaction.set(cardRef, {
+                cardId,
+                cardType: 'PHYSICAL',
+                holderName: req.holderName,
+                cardNumber: req.cardNumberPreview,
+                expirySim: req.expirySim,
+                cvvSim: String(Math.floor(100 + Math.random() * 900)),
+                status: 'ACTIVE',
+                totalCardSpent: 0,
+                createdAt: nowIso
+              });
+            }
+
+            if (nextStatus === 'REJECTED') {
+              const accRef = doc(db, 'artifacts', appId, 'users', req.uid, 'profile', 'account');
+              const accSnap = await transaction.get(accRef);
+              if (accSnap.exists()) {
+                const curCount = Number(accSnap.data().activeCardCount || 1);
+                transaction.update(accRef, { activeCardCount: Math.max(0, curCount - 1) });
+              }
+            }
+          });
+
+          await writeAuditLog(`CARD_${nextStatus}`, req.requestId, rejectReason || `ອັບເດດສະຖານະບັດເປັນ ${nextStatus}`, req.customerName);
+          notify('success', `ອັບເດດສະຖານະຄຳຂໍ ${req.requestId} ເປັນ [${nextStatus}] ສຳເລັດ!`);
+        } catch (err) {
+          notify('error', err?.message || 'ບໍ່ສາມາດອັບເດດຄຳຂໍບັດໄດ້');
+        }
+      };
+
+      // ==========================================================================
+      // PART 4 — APPROVE / REJECT CARD DELETION REQUESTS (ATOMIC + AUDIT LOG)
+      // ==========================================================================
+      const handleProcessCardDeletionRequest = async (delReq, decision, rejectReason = '') => {
+        if (!perms?.canApproveCardDeletions) {
+          return notify('error', 'ທ່ານບໍ່ມີສິດດຳເນີນການຄຳຂໍລຶບບັດ');
+        }
+        if (decision === 'REJECTED' && !rejectReason.trim()) {
+          return notify('error', 'ກະລຸນາລະບຸເຫດຜົນການປະຕິເສດຄຳຂໍລຶບບັດ');
+        }
+
+        const reqId = delReq.deletionReqId || delReq.id;
+        const reqRef = doc(db, 'artifacts', appId, 'public', 'data', 'card_deletion_requests', reqId);
+        const cardRef = doc(db, 'artifacts', appId, 'users', delReq.uid, 'virtual_cards', delReq.cardId);
+        const accRef = doc(db, 'artifacts', appId, 'users', delReq.uid, 'profile', 'account');
+        const notifRef = doc(collection(db, 'artifacts', appId, 'users', delReq.uid, 'notifications'));
+
+        try {
+          await runTransaction(db, async (transaction) => {
+            const reqSnap = await transaction.get(reqRef);
+            if (!reqSnap.exists()) throw new Error('ບໍ່ພົບເອກະສານຄຳຂໍລຶບບັດ');
+            const currentReq = reqSnap.data();
+
+            // Prevent duplicate approval or processing
+            if (currentReq.status !== 'PENDING') {
+              throw new Error(`ຄຳຂໍນີ້ຖືກດຳເນີນການໄປແລ້ວ (${currentReq.status}) ບໍ່ສາມາດເຮັດຊ້ຳໄດ້`);
+            }
+
+            const nowIso = new Date().toISOString();
+
+            if (decision === 'APPROVED') {
+              const cardSnap = await transaction.get(cardRef);
+              const accSnap = await transaction.get(accRef);
+
+              if (!cardSnap.exists()) {
+                throw new Error('ບໍ່ພົບບັດນີ້ໃນບັນຊີຂອງລູກຄ້າ ຫຼື ບັດຖືກລຶບໄປແລ້ວ');
+              }
+              const cardData = cardSnap.data();
+
+              // Verify card ownership strictly
+              if (currentReq.uid !== delReq.uid || cardData.status === 'DELETED') {
+                throw new Error('ການກວດສອບເຈົ້າຂອງບັດ ຫຼື ສະຖານະບັດບໍ່ຖືກຕ້ອງ');
+              }
+
+              // Soft-delete card so old transaction history referencing the card remains intact
+              transaction.update(cardRef, {
+                status: 'DELETED',
+                deletedAt: nowIso,
+                deletedByStaffUid: staffProfile.uid,
+                deletedByStaffName: staffProfile.displayName,
+                deletionReason: currentReq.reason || 'ລູກຄ້າຂໍລຶບບັດ'
+              });
+
+              if (accSnap.exists()) {
+                const curActiveCount = Number(accSnap.data().activeCardCount || 1);
+                transaction.update(accRef, {
+                  activeCardCount: Math.max(0, curActiveCount - 1)
+                });
+              }
+
+              transaction.update(reqRef, {
+                status: 'APPROVED',
+                processedByUid: staffProfile.uid,
+                processedByName: staffProfile.displayName,
+                processedAt: nowIso,
+                updatedAt: nowIso
+              });
+
+              transaction.set(notifRef, {
+                title: 'ອະນຸມັດຄຳຂໍລຶບບັດ ATM ສຳເລັດ',
+                body: `ບັດ ${currentReq.cardNumberMasked || currentReq.cardId} (${currentReq.cardType}) ໄດ້ຖືກລຶບອອກຈາກລະບົບແລ້ວ ໂດຍພະນັກງານ ${staffProfile.displayName}`,
+                category: 'CARD_DELETION',
+                read: false,
+                createdAt: nowIso
+              });
+            } else {
+              // REJECTED
+              transaction.update(reqRef, {
+                status: 'REJECTED',
+                rejectReason: rejectReason.trim(),
+                processedByUid: staffProfile.uid,
+                processedByName: staffProfile.displayName,
+                processedAt: nowIso,
+                updatedAt: nowIso
+              });
+
+              transaction.set(notifRef, {
+                title: 'ຄຳຂໍລຶບບັດ ATM ຖືກປະຕິເສດ',
+                body: `ບັດ ${currentReq.cardNumberMasked || currentReq.cardId} • ເຫດຜົນ: ${rejectReason.trim()}`,
+                category: 'CARD_DELETION',
+                read: false,
+                createdAt: nowIso
+              });
+            }
+          });
+
+          await writeAuditLog(
+            decision === 'APPROVED' ? 'APPROVE_CARD_DELETION' : 'REJECT_CARD_DELETION',
+            `${delReq.cardId} (${reqId})`,
+            decision === 'APPROVED' ? (delReq.reason || 'ອະນຸມັດລຶບບັດຕາມຄຳຂໍ') : rejectReason.trim(),
+            `ລູກຄ້າ: ${delReq.customerName} (${delReq.accountNumber})`
+          );
+
+          notify(
+            'success',
+            decision === 'APPROVED'
+              ? `ອະນຸມັດລຶບບັດ ${delReq.cardId} ສຳເລັດແລ້ວ!`
+              : `ປະຕິເສດຄຳຂໍລຶບບັດ ${delReq.cardId} ພ້ອມສົ່ງເຫດຜົນຫາລູກຄ້າແລ້ວ`
+          );
+        } catch (err) {
+          notify('error', err?.message || 'ເກີດຂໍ້ຜິດພາດໃນການດຳເນີນການຄຳຂໍລຶບບັດ');
+        }
+      };
+
+      // ==========================================================================
+      // ACCOUNT SUSPEND / UNSUSPEND HANDLER (ROLE-PROTECTED)
+      // ==========================================================================
+      const handleToggleCustomerSuspend = async (cust, reason) => {
+        if (!perms?.canSuspendCustomers) {
+          return notify('error', 'ສະເພາະ MANAGER ຫຼື ADMIN ເທົ່ານັ້ນທີ່ມີສິດລະງັບ/ປົດລະງັບບັນຊີ');
+        }
+        if (!reason.trim()) {
+          return notify('error', 'ຕ້ອງລະບຸເຫດຜົນທຸກຄັ້ງກ່ອນລະງັບ ຫຼື ປົດລະງັບບັນຊີ');
+        }
+
+        const nextStatus = cust.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+        const nowIso = new Date().toISOString();
+
+        try {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'public_accounts', cust.accountNumber), {
+            status: nextStatus,
+            suspendReason: nextStatus === 'SUSPENDED' ? reason.trim() : '',
+            updatedAt: nowIso
+          });
+          await updateDoc(doc(db, 'artifacts', appId, 'users', cust.uid, 'profile', 'account'), {
+            status: nextStatus,
+            suspendReason: nextStatus === 'SUSPENDED' ? reason.trim() : ''
+          });
+          await addDoc(collection(db, 'artifacts', appId, 'users', cust.uid, 'notifications'), {
+            title: nextStatus === 'SUSPENDED' ? 'ແຈ້ງເຕືອນ: ບັນຊີຖືກລະງັບຊົ່ວຄາວ' : 'ບັນຊີຂອງທ່ານໄດ້ຮັບການປົດລະງັບແລ້ວ',
+            body: `ເຫດຜົນ: ${reason.trim()} • ດຳເນີນການໂດຍ: ${staffProfile.displayName}`,
+            category: 'SYSTEM',
+            read: false,
+            createdAt: nowIso
+          });
+
+          await writeAuditLog(
+            nextStatus === 'SUSPENDED' ? 'SUSPEND_ACCOUNT' : 'UNSUSPEND_ACCOUNT',
+            cust.accountNumber,
+            reason.trim(),
+            cust.displayName
+          );
+
+          notify('success', nextStatus === 'SUSPENDED' ? 'ລະງັບບັນຊີລູກຄ້າແລ້ວ' : 'ປົດລະງັບບັນຊີລູກຄ້າແລ້ວ');
+          return nextStatus;
+        } catch (err) {
+          notify('error', 'ບໍ່ສາມາດປ່ຽນສະຖານະບັນຊີໄດ້');
+          return null;
+        }
+      };
+
+      // ==========================================================================
+      // LOGIN & UNAUTHORIZED ACCESS SCREENS
+      // ==========================================================================
+      if (!authChecked) {
+        return (
+          <div className="min-h-screen flex items-center justify-center p-6 bg-[#090D16]">
+            <div className="pixel-card rounded-[32px] p-8 text-center space-y-3">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-500/20 border border-sky-400/40 text-sky-400 flex items-center justify-center animate-pulse">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-extrabold text-white">LAO MINI BANK STAFF 2.1</p>
+              <p className="text-xs text-slate-400">ກຳລັງກວດສອບສິດພະນັກງານຈາກ Firestore...</p>
+            </div>
+          </div>
+        );
+      }
+
+      if (!user || !staffProfile) {
+        return (
+          <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#090D16] via-slate-900 to-indigo-950">
+            <div className="max-w-md w-full rounded-[34px] pixel-elevated p-8 space-y-6">
+              <div className="flex items-center gap-3.5">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-lg">
+                  <ShieldCheck className="w-8 h-8" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-xl font-extrabold text-white">LAO MINI BANK</h1>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono-code font-bold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                      STAFF 2.1
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5">Enterprise Banking Staff Portal</p>
+                </div>
+              </div>
+
+              {accessDeniedInfo && (
+                <div className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-4 text-xs text-rose-200 space-y-2.5">
+                  <p className="font-extrabold flex items-center gap-1.5 text-rose-300">
+                    <ShieldAlert className="w-4 h-4 shrink-0" /> ປະຕິເສດການເຂົ້າສູ່ລະບົບ (Access Denied)
+                  </p>
+                  <p className="leading-relaxed">{accessDeniedInfo.reason}</p>
+                  <div className="rounded-xl bg-slate-950/80 border border-slate-700 p-2.5 space-y-1">
+                    <p className="text-[10px] text-slate-400">Firebase User UID ຂອງທ່ານ (ສົ່ງໃຫ້ ADMIN ເພື່ອກຳນົດສິດ):</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-code text-[11px] text-sky-300 truncate">{accessDeniedInfo.uid}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(accessDeniedInfo.uid);
+                          setCopiedUid(true);
+                          setTimeout(() => setCopiedUid(false), 2000);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold flex items-center gap-1 shrink-0"
+                      >
+                        {copiedUid ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        {copiedUid ? 'ສຳເນົາແລ້ວ' : 'ສຳເນົາ UID'}
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => signOut(auth)}
+                    className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                  >
+                    ອອກຈາກບັນຊີນີ້
+                  </button>
+                </div>
+              )}
+
+              {loginError && (
+                <div className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3 text-xs text-rose-300 font-bold">
+                  {loginError}
+                </div>
+              )}
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setLoginError('');
+                  setIsSigningIn(true);
+                  try {
+                    await signInWithEmailAndPassword(auth, emailInput.trim(), passwordInput);
+                  } catch (_) {
+                    setLoginError('ອີເມວ ຫຼື ລະຫັດຜ່ານພະນັກງານບໍ່ຖືກຕ້ອງ');
+                  } finally {
+                    setIsSigningIn(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="ອີເມວພະນັກງານ (staff@laominibank.la)"
+                  className="w-full rounded-2xl bg-slate-900/90 border border-slate-700 px-4 py-3 text-xs text-white focus:outline-none focus:border-sky-400"
+                />
+                <input
+                  type="password"
+                  required
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="ລະຫັດຜ່ານ"
+                  className="w-full rounded-2xl bg-slate-900/90 border border-slate-700 px-4 py-3 text-xs text-white focus:outline-none focus:border-sky-400"
+                />
+                <button
+                  type="submit"
+                  disabled={isSigningIn}
+                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:brightness-110 text-white font-extrabold text-xs shadow-lg disabled:opacity-50"
+                >
+                  {isSigningIn ? 'ກຳລັງກວດສອບສິດ...' : 'ເຂົ້າສູ່ລະບົບພະນັກງານ'}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                disabled={isSigningIn}
+                onClick={async () => {
+                  setLoginError('');
+                  setIsSigningIn(true);
+                  try {
+                    const provider = new GoogleAuthProvider();
+                    await signInWithPopup(auth, provider);
+                  } catch (_) {
+                    setLoginError('ບໍ່ສາມາດເຂົ້າສູ່ລະບົບດ້ວຍ Google ໄດ້');
+                  } finally {
+                    setIsSigningIn(false);
+                  }
+                }}
+                className="w-full py-3.5 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-white font-bold text-xs flex items-center justify-center gap-2"
+              >
+                <LogIn className="w-4 h-4 text-sky-400" /> ເຂົ້າສູ່ລະບົບດ້ວຍ Google ພະນັກງານ
+              </button>
+
+              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+                ລະບົບນີ້ກວດສອບ UID ກັບ Firestore Staff Directory ໂດຍກົງ — ບໍ່ມີການມອບສິດ ADMIN ອັດຕະໂນມັດ
+              </p>
+            </div>
+          </div>
+        );
+      }
+
+      // ==========================================================================
+      // AUTHENTICATED ENTERPRISE STAFF WORKSPACE
+      // ==========================================================================
+      const pendingPhysicalCardsCount = cardRequests.filter((r) => r.status === 'PENDING').length;
+      const pendingDeletionCardsCount = cardDeletionRequests.filter((r) => r.status === 'PENDING').length;
+      const activeAnnouncementsCount = announcements.filter((a) => a.active).length;
+
+      const navItems = [
+        { id: 'dashboard', label: 'ພາບລວມລະບົບ', sub: 'Overview', icon: Activity, show: true },
+        { id: 'deposit', label: 'ຝາກເງິນໃຫ້ລູກຄ້າ', sub: 'Customer Deposit', icon: Wallet, show: perms.canDeposit, highlight: true },
+        { id: 'customers', label: 'ສູນຄຸ້ມຄອງລູກຄ້າ', sub: 'Customer Center', icon: Users, show: true },
+        {
+          id: 'card_deletions',
+          label: 'ຄຳຂໍລຶບບັດ ATM',
+          sub: 'Card Deletion Requests',
+          icon: Trash2,
+          badge: pendingDeletionCardsCount,
+          show: perms.canApproveCardDeletions
+        },
+        {
+          id: 'cards',
+          label: 'ຄຳຂໍອອກບັດແຂງ',
+          sub: 'Physical Card Issuance',
+          icon: CreditCard,
+          badge: pendingPhysicalCardsCount,
+          show: perms.canApproveCards
+        },
+        { id: 'announcements', label: 'ສູນປະກາດສ່ວນກາງ', sub: 'Announcements', icon: Megaphone, show: perms.canManageAnnouncements },
+        { id: 'system', label: 'System Control Center', sub: 'Admin & Maintenance', icon: Sliders, show: perms.canControlSystem },
+        { id: 'logs', label: 'Audit Logs ການເຮັດວຽກ', sub: 'Security Trail', icon: FileText, show: perms.canViewAuditLogs }
+      ].filter((n) => n.show);
+
+      return (
+        <div className="min-h-screen flex flex-col lg:flex-row bg-[#090D16] text-slate-100">
+          {/* Global Toast */}
+          {toast && (
+            <div className="fixed top-4 right-4 z-50 max-w-md rounded-2xl pixel-elevated px-4 py-3.5 text-xs font-bold flex items-center gap-2.5 border border-sky-400/50">
+              {toast.type === 'error' ? (
+                <XCircle className="w-5 h-5 text-rose-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              )}
+              <span className="flex-1">{toast.msg}</span>
+              <button onClick={() => setToast(null)} className="text-slate-400 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Mobile Top Header */}
+          <header className="lg:hidden sticky top-0 z-30 pixel-card border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className="p-2 rounded-xl bg-slate-800 text-slate-200"
+                aria-label="ເມນູ"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div>
+                <p className="font-extrabold text-sm text-white">LAO MINI BANK STAFF 2.1</p>
+                <p className="text-[10px] text-sky-400 font-mono-code">{staffProfile.role} • {staffProfile.displayName}</p>
+              </div>
+            </div>
+            <button
+              onClick={() => setQrScannerTarget('CUSTOMER_DETAILS')}
+              className="px-3 py-2 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <QrCode className="w-4 h-4" /> ສະແກນ QR
+            </button>
+          </header>
+
+          {/* Sidebar Navigation */}
+          <aside
+            className={`${
+              mobileMenuOpen ? 'block' : 'hidden'
+            } lg:flex lg:w-72 shrink-0 bg-[#0C1220] border-b lg:border-b-0 lg:border-r border-slate-800/90 p-4 flex-col justify-between gap-4`}
+          >
+            <div className="space-y-4">
+              <div className="hidden lg:flex items-center gap-3 px-2 pt-1">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-lg">
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <div>
+                  <p className="font-extrabold text-sm tracking-tight text-white">LAO MINI BANK</p>
+                  <span className={`inline-block mt-0.5 text-[10px] font-mono-code px-2 py-0.5 rounded-full border ${perms.badgeClass}`}>
+                    PORTAL 2.1 • {staffProfile.role}
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick QR Customer Lookup Button */}
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setQrScannerTarget('CUSTOMER_DETAILS');
+                }}
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:brightness-110 text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition"
+              >
+                <QrCode className="w-4 h-4" /> ສະແກນ QR ຄົ້ນຫາລູກຄ້າ
+              </button>
+
+              <nav className="space-y-1.5 text-xs">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setActiveSection(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between gap-2 text-left transition ${
+                        isActive
+                          ? 'bg-sky-500 text-slate-950 font-extrabold shadow-md'
+                          : item.highlight
+                          ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 font-bold'
+                          : 'text-slate-300 hover:bg-slate-800/80 font-bold'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="truncate">{item.label}</p>
+                          <p className={`text-[10px] truncate ${isActive ? 'text-slate-900/80' : 'text-slate-400'}`}>
+                            {item.sub}
+                          </p>
+                        </div>
+                      </div>
+                      {typeof item.badge === 'number' && item.badge > 0 && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono-code font-extrabold shrink-0 ${
+                            isActive ? 'bg-slate-950 text-white' : 'bg-rose-500 text-white animate-pulse'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="border-t border-slate-800 pt-3.5 space-y-2.5 text-xs">
+              <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3 space-y-1">
+                <p className="font-extrabold text-white truncate">{staffProfile.displayName}</p>
+                <p className="text-[10px] text-sky-400 font-bold">{perms.label}</p>
+                <p className="text-[10px] text-slate-400 truncate">{staffProfile.branch}</p>
+              </div>
+              <button
+                onClick={() => signOut(auth)}
+                className="w-full py-2.5 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold flex items-center justify-center gap-1.5 transition"
+              >
+                <LogOut className="w-4 h-4" /> ອອກຈາກລະບົບ
+              </button>
+            </div>
+          </aside>
+
+          {/* Main Workspace */}
+          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl space-y-6">
+            {activeSection === 'dashboard' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+                      ສູນຄວບຄຸມທະນາຄານ LAO MINI BANK 2.1
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      ເຊື່ອມຕໍ່ຂໍ້ມູນສົດກັບແອັບລູກຄ້າ • ທຸລະກຳທັງໝົດເປັນເງິນຈຳລອງ (LAK)
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setActiveSection('deposit')}
+                      className="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg"
+                    >
+                      <Wallet className="w-4 h-4" /> ຝາກເງິນໃຫ້ລູກຄ້າ
+                    </button>
+                    <button
+                      onClick={() => setQrScannerTarget('CUSTOMER_DETAILS')}
+                      className="px-4 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg"
+                    >
+                      <QrCode className="w-4 h-4" /> ສະແກນ QR ລູກຄ້າ
+                    </button>
+                  </div>
+                </div>
+
+                {/* KPI Metrics */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div
+                    onClick={() => setActiveSection('customers')}
+                    className="cursor-pointer rounded-[28px] pixel-card p-5 hover:border-sky-400/40 transition"
+                  >
+                    <p className="text-xs text-slate-400">ສະມາຊິກລູກຄ້າທັງໝົດ</p>
+                    <p className="text-3xl font-extrabold font-mono-code mt-1.5 text-sky-400">{customers.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-1">ກົດເພື່ອເປີດ Customer Center</p>
+                  </div>
+
+                  <div
+                    onClick={() => setActiveSection('card_deletions')}
+                    className="cursor-pointer rounded-[28px] pixel-card p-5 hover:border-rose-400/40 transition"
+                  >
+                    <p className="text-xs text-slate-400">ຄຳຂໍລຶບບັດລໍຖ້າອະນຸມັດ</p>
+                    <p className="text-3xl font-extrabold font-mono-code mt-1.5 text-rose-400">{pendingDeletionCardsCount}</p>
+                    <p className="text-[10px] text-slate-400 mt-1">Card Deletion Requests</p>
+                  </div>
+
+                  <div
+                    onClick={() => setActiveSection('cards')}
+                    className="cursor-pointer rounded-[28px] pixel-card p-5 hover:border-amber-400/40 transition"
+                  >
+                    <p className="text-xs text-slate-400">ຄຳຂໍບັດແຂງລໍຖ້າກວດສອບ</p>
+                    <p className="text-3xl font-extrabold font-mono-code mt-1.5 text-amber-400">{pendingPhysicalCardsCount}</p>
+                    <p className="text-[10px] text-slate-400 mt-1">Physical Card Requests</p>
+                  </div>
+
+                  <div className="rounded-[28px] pixel-card p-5">
+                    <p className="text-xs text-slate-400">ສະຖານະລະບົບຫຼັກ</p>
+                    <p className={`text-sm font-extrabold mt-2.5 ${systemConfig.maintenanceMode ? 'text-amber-400' : 'text-emerald-400'}`}>
+                      {systemConfig.maintenanceMode ? '⚠ ໂໝດບຳລຸງຮັກສາ' : '● ອອນລາຍປົກກະຕິ'}
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-1.5">ປະກາດເປີດຢູ່: {activeAnnouncementsCount} ລາຍການ</p>
+                  </div>
+                </div>
+
+                {/* Recent Staff Audit Trail */}
+                <div className="rounded-[30px] pixel-card p-5 sm:p-6 space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-white">ປະຫວັດການດຳເນີນງານຫຼ້າສຸດ (Audit Logs)</h3>
+                    {perms.canViewAuditLogs && (
+                      <button
+                        onClick={() => setActiveSection('logs')}
+                        className="text-xs font-bold text-sky-400 hover:underline"
+                      >
+                        ເບິ່ງທັງໝົດ
+                      </button>
+                    )}
+                  </div>
+                  {staffLogs.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center">ຍັງບໍ່ມີປະຫວັດການດຳເນີນງານ</p>
+                  ) : (
+                    <div className="space-y-2 text-xs">
+                      {staffLogs.slice(0, 8).map((log) => (
+                        <div key={log.id} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 flex flex-wrap justify-between gap-2">
+                          <div className="space-y-0.5">
+                            <p className="font-bold text-white">
+                              <span className="text-sky-400">[{log.staffRole}] {log.staffName}</span> • {log.action} ({log.targetId})
+                            </p>
+                            <p className="text-[11px] text-slate-400">{log.details ? `${log.details} • ` : ''}ເຫດຜົນ: {log.reason}</p>
+                          </div>
+                          <span className="text-[10px] font-mono-code text-slate-400">{fmtDate(log.createdAt)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* PART 1 — STAFF CUSTOMER DEPOSIT SYSTEM */}
+            {activeSection === 'deposit' && perms.canDeposit && (
+              <CustomerDepositSection
+                staffProfile={staffProfile}
+                customers={customers}
+                preselectedCustomer={depositPreselectedCustomer}
+                onClearPreselected={() => setDepositPreselectedCustomer(null)}
+                onOpenQrScanner={() => setQrScannerTarget('DEPOSIT')}
+                onWriteAudit={writeAuditLog}
+                notify={notify}
+              />
+            )}
+
+            {/* PART 3 — CUSTOMER MANAGEMENT CENTER */}
+            {activeSection === 'customers' && (
+              <CustomerManagementCenter
+                customers={customers}
+                canSuspend={perms.canSuspendCustomers}
+                onOpenQrScanner={() => setQrScannerTarget('CUSTOMER_DETAILS')}
+                onSelectCustomerForDetails={(cust) => setDetailsModalCustomer(cust)}
+                onStartDepositForCustomer={(cust) => {
+                  setDepositPreselectedCustomer(cust);
+                  setActiveSection('deposit');
+                }}
+              />
+            )}
+
+            {/* PART 4 — CARD DELETION REQUESTS */}
+            {activeSection === 'card_deletions' && perms.canApproveCardDeletions && (
+              <CardDeletionRequestsSection
+                requests={cardDeletionRequests}
+                onProcessRequest={handleProcessCardDeletionRequest}
+                onInspectCustomerAccount={async (accountNumber) => {
+                  const found = customers.find((c) => c.accountNumber === accountNumber);
+                  if (found) setDetailsModalCustomer(found);
+                  else notify('error', 'ບໍ່ພົບບັນຊີລູກຄ້ານີ້ໃນລາຍຊື່');
+                }}
+              />
+            )}
+
+            {/* PHYSICAL CARD ISSUANCE REQUESTS */}
+            {activeSection === 'cards' && perms.canApproveCards && (
+              <CardRequestsSection
+                requests={cardRequests}
+                canApprove={perms.canApproveCards}
+                onUpdateStatus={handleUpdatePhysicalCardRequest}
+              />
+            )}
+
+            {/* ANNOUNCEMENTS */}
+            {activeSection === 'announcements' && perms.canManageAnnouncements && (
+              <AnnouncementManagerSection
+                announcements={announcements}
+                staffProfile={staffProfile}
+                onWriteAudit={writeAuditLog}
+                notify={notify}
+              />
+            )}
+
+            {/* SYSTEM CONTROL CENTER (ADMIN ONLY) */}
+            {activeSection === 'system' && perms.canControlSystem && (
+              <SystemControlSection
+                systemConfig={systemConfig}
+                staffDirectory={staffDirectory}
+                staffProfile={staffProfile}
+                onWriteAudit={writeAuditLog}
+                notify={notify}
+              />
+            )}
+
+            {/* AUDIT LOGS */}
+            {activeSection === 'logs' && perms.canViewAuditLogs && (
+              <div className="rounded-[30px] pixel-card p-6 space-y-4">
+                <h2 className="text-lg font-extrabold text-white">Audit Logs ການດຳເນີນງານທັງໝົດ ({staffLogs.length})</h2>
+                <div className="space-y-2.5 text-xs">
+                  {staffLogs.map((log) => (
+                    <div key={log.id} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-1">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <span className="font-extrabold text-sky-400">{log.action} • {log.targetId}</span>
+                        <span className="font-mono-code text-[10px] text-slate-400">{fmtDate(log.createdAt)}</span>
+                      </div>
+                      <p className="text-slate-200">ພະນັກງານ: <b>{log.staffName}</b> ({log.staffRole}) {log.branch ? `• ${log.branch}` : ''}</p>
+                      {log.details && <p className="text-slate-300">ລາຍລະອຽດ: {log.details}</p>}
+                      <p className="text-slate-400">ເຫດຜົນ/ໝາຍເຫດ: {log.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* PART 2 & PART 5 — STAFF QR SCANNER MODAL */}
+          <StaffQrScannerModal
+            isOpen={Boolean(qrScannerTarget)}
+            onClose={() => setQrScannerTarget(null)}
+            title={
+              qrScannerTarget === 'DEPOSIT'
+                ? 'ສະແກນ QR ລູກຄ້າເພື່ອຝາກເງິນ'
+                : 'ສະແກນ QR ຄົ້ນຫາຂໍ້ມູນລູກຄ້າ'
+            }
+            onCustomerResolved={(resolvedCust) => {
+              notify('success', `ກວດພົບບັນຊີລູກຄ້າ: ${resolvedCust.displayName}`);
+              if (qrScannerTarget === 'DEPOSIT') {
+                setDepositPreselectedCustomer(resolvedCust);
+                setActiveSection('deposit');
+              } else {
+                setDetailsModalCustomer(resolvedCust);
+              }
+            }}
+          />
+
+          {/* PART 3 — CUSTOMER DETAILS MODAL (4 SECTIONS) */}
+          {detailsModalCustomer && (
+            <CustomerDetailsModal
+              customerSummary={detailsModalCustomer}
+              canSuspend={perms.canSuspendCustomers}
+              canDeposit={perms.canDeposit}
+              onClose={() => setDetailsModalCustomer(null)}
+              onToggleSuspend={handleToggleCustomerSuspend}
+              onDepositClick={(fullCustomer) => {
+                setDetailsModalCustomer(null);
+                setDepositPreselectedCustomer(fullCustomer);
+                setActiveSection('deposit');
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // PART 1 — STAFF CUSTOMER DEPOSIT SECTION (ຝາກເງິນໃຫ້ລູກຄ້າ)
+    // ============================================================================
+    function CustomerDepositSection({
+      staffProfile,
+      customers,
+      preselectedCustomer,
+      onClearPreselected,
+      onOpenQrScanner,
+      onWriteAudit,
+      notify
+    }) {
+      const [searchAccInput, setSearchAccInput] = useState('');
+      const [isSearching, setIsSearching] = useState(false);
+      const [searchError, setSearchError] = useState('');
+      const [showDirectoryPicker, setShowDirectoryPicker] = useState(false);
+      const [directoryFilter, setDirectoryFilter] = useState('');
+
+      const [selectedCustomer, setSelectedCustomer] = useState(null);
+      const [amountDigits, setAmountDigits] = useState('100000');
+      const [note, setNote] = useState('');
+      const [branch, setBranch] = useState(staffProfile.branch || BRANCH_LIST[0]);
+      const [isSubmitting, setIsSubmitting] = useState(false);
+      const [depositReceipt, setDepositReceipt] = useState(null);
+
+      const loadFullCustomerDetails = useCallback(async (accountNumberOrObj) => {
+        setSearchError('');
+        setIsSearching(true);
+        try {
+          const cleanAcc =
+            typeof accountNumberOrObj === 'string'
+              ? accountNumberOrObj.replace(/\s+/g, '')
+              : String(accountNumberOrObj?.accountNumber || '').replace(/\s+/g, '');
+
+          if (!/^\d{12}$/.test(cleanAcc)) {
+            setSearchError('ກະລຸນາປ້ອນເລກບັນຊີ 12 ຫຼັກໃຫ້ຖືກຕ້ອງ (ເຊັ່ນ: 8560 XXXX XXXX)');
+            setIsSearching(false);
+            return;
+          }
+
+          const pubSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'public_accounts', cleanAcc));
+          if (!pubSnap.exists()) {
+            setSearchError(`ບໍ່ພົບບັນຊີເລກທີ ${formatAccountNumber(cleanAcc)} ໃນລະບົບ`);
+            setSelectedCustomer(null);
+            setIsSearching(false);
+            return;
+          }
+
+          const pubData = pubSnap.data();
+          const accSnap = await getDoc(doc(db, 'artifacts', appId, 'users', pubData.uid, 'profile', 'account'));
+          if (!accSnap.exists()) {
+            setSearchError('ບໍ່ພົບຂໍ້ມູນບັນຊີຫຼັກຂອງລູກຄ້ານີ້');
+            setSelectedCustomer(null);
+            setIsSearching(false);
+            return;
+          }
+
+          const cardsSnap = await getDocs(collection(db, 'artifacts', appId, 'users', pubData.uid, 'virtual_cards'));
+          const activeCards = cardsSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((c) => c.status !== 'DELETED' && c.status !== 'REMOVED');
+
+          setSelectedCustomer({
+            ...pubData,
+            ...accSnap.data(),
+            uid: pubData.uid,
+            cards: activeCards
+          });
+          setShowDirectoryPicker(false);
+        } catch (err) {
+          setSearchError(err?.message || 'ເກີດຂໍ້ຜິດພາດໃນການຄົ້ນຫາບັນຊີລູກຄ້າ');
+        } finally {
+          setIsSearching(false);
+        }
+      }, []);
+
+      useEffect(() => {
+        if (preselectedCustomer) {
+          setSearchAccInput(preselectedCustomer.accountNumber || '');
+          loadFullCustomerDetails(preselectedCustomer);
+          onClearPreselected();
+        }
+      }, [preselectedCustomer, loadFullCustomerDetails, onClearPreselected]);
+
+      const handleConfirmDeposit = async (e) => {
+        e.preventDefault();
+        if (isSubmitting || !selectedCustomer) return;
+
+        if (selectedCustomer.status === 'SUSPENDED') {
+          notify('error', 'ຫ້າມຝາກເງິນເຂົ້າບັນຊີທີ່ຖືກລະງັບຊົ່ວຄາວ!');
+          return;
+        }
+
+        const amount = Number(amountDigits);
+        if (!Number.isInteger(amount) || amount <= 0) {
+          notify('error', 'ກະລຸນາລະບຸຈຳນວນເງິນຝາກເປັນຈຳນວນເຕັມທີ່ຫຼາຍກວ່າ 0');
+          return;
+        }
+
+        setIsSubmitting(true);
+        const txId = generateDepositTxId();
+        const nowIso = new Date().toISOString();
+
+        const accRef = doc(db, 'artifacts', appId, 'users', selectedCustomer.uid, 'profile', 'account');
+        const txRef = doc(db, 'artifacts', appId, 'users', selectedCustomer.uid, 'transactions', txId);
+        const notifRef = doc(collection(db, 'artifacts', appId, 'users', selectedCustomer.uid, 'notifications'));
+
+        try {
+          let updatedBalance = 0;
+
+          await runTransaction(db, async (transaction) => {
+            const accSnap = await transaction.get(accRef);
+            const txSnap = await transaction.get(txRef);
+
+            if (!accSnap.exists()) throw new Error('ບໍ່ພົບບັນຊີລູກຄ້າໃນລະບົບ');
+            if (txSnap.exists()) throw new Error('ກວດພົບລະຫັດທຸລະກຳຊ້ຳຊ້ອນ ກະລຸນາລອງໃໝ່');
+
+            const liveAcc = accSnap.data();
+            if (liveAcc.status === 'SUSPENDED') {
+              throw new Error('ບັນຊີລູກຄ້ານີ້ຖືກລະງັບແລ້ວ ບໍ່ສາມາດຝາກເງິນໄດ້');
+            }
+
+            const prevBal = Number(liveAcc.balance || 0);
+            const prevReceived = Number(liveAcc.totalReceived || 0);
+            updatedBalance = prevBal + amount;
+
+            transaction.update(accRef, {
+              balance: updatedBalance,
+              totalReceived: prevReceived + amount
+            });
+
+            transaction.set(txRef, {
+              txId,
+              type: 'DEPOSIT',
+              title: 'ຝາກເງິນເຂົ້າບັນຊີ (ພະນັກງານທະນາຄານ)',
+              note: note.trim() || `ຝາກເງິນທີ່ ${branch}`,
+              amount,
+              direction: 'IN',
+              counterparty: `${branch} • ພະນັກງານ: ${staffProfile.displayName}`,
+              counterpartyAccount: selectedCustomer.accountNumber,
+              staffName: staffProfile.displayName,
+              staffUid: staffProfile.uid,
+              branch,
+              status: 'ສຳເລັດ',
+              createdAt: nowIso
+            });
+
+            transaction.set(notifRef, {
+              title: `ຝາກເງິນເຂົ້າບັນຊີ +${formatLAK(amount)}`,
+              body: `ຝາກໂດຍພະນັກງານ ${staffProfile.displayName} (${branch})${note.trim() ? ` • ${note.trim()}` : ''}`,
+              amount,
+              category: 'CREDIT',
+              read: false,
+              createdAt: nowIso
+            });
+          });
+
+          await onWriteAudit(
+            'CUSTOMER_DEPOSIT',
+            selectedCustomer.accountNumber,
+            note.trim() || `ຝາກເງິນໃຫ້ລູກຄ້າທີ່ ${branch}`,
+            `ລູກຄ້າ: ${selectedCustomer.displayName} | ຈຳນວນ: ${formatLAK(amount)} | TxID: ${txId}`
+          );
+
+          const receipt = {
+            txId,
+            customerName: selectedCustomer.displayName,
+            accountNumber: selectedCustomer.accountNumber,
+            uid: selectedCustomer.uid,
+            amount,
+            newBalance: updatedBalance,
+            note: note.trim() || '-',
+            staffName: staffProfile.displayName,
+            staffUid: staffProfile.uid,
+            branch,
+            createdAt: nowIso
+          };
+
+          setDepositReceipt(receipt);
+          setSelectedCustomer((prev) => (prev ? { ...prev, balance: updatedBalance } : prev));
+          setNote('');
+          notify('success', `ຝາກເງິນ ${formatLAK(amount)} ໃຫ້ ${selectedCustomer.displayName} ສຳເລັດແລ້ວ!`);
+        } catch (err) {
+          notify('error', err?.message || 'ເກີດຂໍ້ຜິດພາດໃນການຝາກເງິນ');
+        } finally {
+          setIsSubmitting(false);
+        }
+      };
+
+      const filteredDirectory = useMemo(() => {
+        const q = directoryFilter.trim().toLowerCase();
+        if (!q) return customers.slice(0, 15);
+        return customers
+          .filter(
+            (c) =>
+              (c.displayName || '').toLowerCase().includes(q) ||
+              (c.accountNumber || '').includes(q.replace(/\s+/g, '')) ||
+              (c.uid || '').toLowerCase().includes(q)
+          )
+          .slice(0, 15);
+      }, [customers, directoryFilter]);
+
+      return (
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
+                <Wallet className="w-6 h-6 text-emerald-400" />
+                ຝາກເງິນໃຫ້ລູກຄ້າ (Customer Deposit)
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                ຄົ້ນຫາລູກຄ້າດ້ວຍເລກບັນຊີ 12 ຫຼັກ, ສະແກນ QR ຫຼື ເລືອກຈາກລາຍຊື່ (ເງິນຈຳລອງ LAK ເທົ່ານັ້ນ)
+              </p>
+            </div>
+            <span className="px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold">
+              Atomic Firestore Transaction
+            </span>
+          </div>
+
+          {/* Step 1: Search Customer Bar */}
+          <div className="rounded-[30px] pixel-card p-5 sm:p-6 space-y-4 text-xs">
+            <label className="font-extrabold text-slate-200 block">
+              1. ຄົ້ນຫາບັນຊີລູກຄ້າປາຍທາງ (ເລກບັນຊີ 12 ຫຼັກ)
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  maxLength={14}
+                  value={searchAccInput}
+                  onChange={(e) => setSearchAccInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      loadFullCustomerDetails(searchAccInput);
+                    }
+                  }}
+                  placeholder="ປ້ອນເລກບັນຊີ 12 ຫຼັກ (8560 XXXX XXXX)..."
+                  className="w-full rounded-2xl bg-slate-900 border border-slate-700 pl-10 pr-4 py-3 font-mono-code font-bold text-white focus:outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <button
+                type="button"
+                disabled={isSearching}
+                onClick={() => loadFullCustomerDetails(searchAccInput)}
+                className="px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                <Search className="w-4 h-4" />
+                {isSearching ? 'ກຳລັງຄົ້ນຫາ...' : 'ຄົ້ນຫາລູກຄ້າ'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenQrScanner}
+                className="px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold flex items-center justify-center gap-1.5"
+              >
+                <QrCode className="w-4 h-4" /> ສະແກນ QR ລູກຄ້າ
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowDirectoryPicker((v) => !v)}
+                className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold flex items-center justify-center gap-1.5"
+              >
+                <Users className="w-4 h-4 text-sky-400" /> ເລືອກຈາກລາຍຊື່
+              </button>
+            </div>
+
+            {searchError && (
+              <div className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3.5 text-rose-200 font-bold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{searchError}</span>
+              </div>
+            )}
+
+            {/* Quick Directory Picker Drawer */}
+            {showDirectoryPicker && (
+              <div className="rounded-2xl bg-slate-900/95 border border-slate-700 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-extrabold text-sky-400">ເລືອກລູກຄ້າຈາກຖານຂໍ້ມູນ ({customers.length} ບັນຊີ)</p>
+                  <button onClick={() => setShowDirectoryPicker(false)} className="text-slate-400 hover:text-white">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={directoryFilter}
+                  onChange={(e) => setDirectoryFilter(e.target.value)}
+                  placeholder="ກັ່ນຕອງດ້ວຍຊື່, ເລກບັນຊີ ຫຼື UID..."
+                  className="w-full rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-2 text-xs text-white"
+                />
+                <div className="max-h-52 overflow-y-auto divide-y divide-slate-800">
+                  {filteredDirectory.map((c) => (
+                    <button
+                      key={c.accountNumber}
+                      type="button"
+                      onClick={() => {
+                        setSearchAccInput(c.accountNumber);
+                        loadFullCustomerDetails(c.accountNumber);
+                      }}
+                      className="w-full py-2.5 px-2 hover:bg-slate-800/80 flex items-center justify-between gap-2 text-left transition"
+                    >
+                      <div>
+                        <p className="font-bold text-white">{c.displayName}</p>
+                        <p className="font-mono-code text-[11px] text-sky-400">{formatAccountNumber(c.accountNumber)}</p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          c.status === 'SUSPENDED' ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        {c.status === 'SUSPENDED' ? 'ຖືກລະງັບ' : 'ປົກກະຕິ'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Step 2 & 3: Customer Verification Preview + Deposit Execution Form */}
+          {selectedCustomer && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Customer Verification Card */}
+              <div className="lg:col-span-5 rounded-[30px] pixel-elevated p-6 space-y-4 text-xs h-fit">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
+                    ຂໍ້ມູນຢືນຢັນບັນຊີລູກຄ້າ
+                  </span>
+                  <span
+                    className={`px-3 py-1 rounded-full text-[10px] font-extrabold ${
+                      selectedCustomer.status === 'SUSPENDED'
+                        ? 'bg-rose-500/25 text-rose-300 border border-rose-500/40'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                    }`}
+                  >
+                    {selectedCustomer.status === 'SUSPENDED' ? '⚠ ຖືກລະງັບຊົ່ວຄາວ' : '● ບັນຊີໃຊ້ງານປົກກະຕິ'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3.5 pt-1">
+                  <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center text-2xl font-extrabold overflow-hidden shrink-0 shadow-lg">
+                    {selectedCustomer.photoURL ? (
+                      <img src={selectedCustomer.photoURL} alt="avatar" className="w-full h-full object-cover" />
+                    ) : (
+                      (selectedCustomer.displayName || 'L')[0]
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-base font-extrabold text-white truncate">{selectedCustomer.displayName}</p>
+                    <p className="font-mono-code text-sm font-bold text-sky-400 mt-0.5">
+                      {formatAccountNumber(selectedCustomer.accountNumber)}
+                    </p>
+                    <p className="font-mono-code text-[10px] text-slate-400 truncate mt-0.5">
+                      UID: {selectedCustomer.uid}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 space-y-2.5">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ຍອດເງິນຈຳລອງປັດຈຸບັນ:</span>
+                    <span className="font-mono-code font-extrabold text-emerald-400 text-sm">
+                      {formatLAK(selectedCustomer.balance || 0)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ຈຳນວນບັດ ATM ທີ່ມີ:</span>
+                    <span className="font-mono-code font-bold text-white">
+                      {selectedCustomer.cards?.length ?? selectedCustomer.activeCardCount ?? 0} ໃບ
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ວັນທີສະໝັກສະມາຊິກ:</span>
+                    <span className="font-bold text-slate-200">{fmtDate(selectedCustomer.openedAt)}</span>
+                  </div>
+                </div>
+
+                {selectedCustomer.status === 'SUSPENDED' && (
+                  <div className="rounded-2xl bg-rose-500/20 border border-rose-500/40 p-3.5 text-rose-200 font-bold">
+                    ຫ້າມຝາກເງິນເຂົ້າບັນຊີນີ້ ເນື່ອງຈາກບັນຊີຢູ່ໃນສະຖານະຖືກລະງັບ ({selectedCustomer.suspendReason || 'ກະລຸນາກວດສອບກັບຜູ້ຈັດການ'})
+                  </div>
+                )}
+              </div>
+
+              {/* Deposit Transaction Form */}
+              <form onSubmit={handleConfirmDeposit} className="lg:col-span-7 rounded-[30px] pixel-card p-6 space-y-4 text-xs">
+                <div className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-slate-400 text-[11px]">ກຳລັງເຮັດລາຍການຝາກເງິນໃຫ້:</p>
+                    <p className="text-base font-extrabold text-white">
+                      {selectedCustomer.displayName} ({formatAccountNumber(selectedCustomer.accountNumber)})
+                    </p>
+                  </div>
+                  <span className="px-3 py-1 rounded-xl bg-sky-500/15 text-sky-300 font-mono-code font-bold">
+                    SIMULATED LAK
+                  </span>
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-200 block mb-1.5">ຈຳນວນເງິນຝາກ (LAK)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    disabled={selectedCustomer.status === 'SUSPENDED'}
+                    value={formatThousandsInput(amountDigits)}
+                    onChange={(e) => setAmountDigits(fromLaoDigits(e.target.value).replace(/\D/g, '').slice(0, 12))}
+                    placeholder="0"
+                    className="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3.5 text-2xl font-extrabold font-mono-code text-emerald-400 focus:outline-none focus:border-emerald-400 disabled:opacity-40"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {[50000, 100000, 200000, 500000, 1000000, 5000000].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={selectedCustomer.status === 'SUSPENDED'}
+                        onClick={() => setAmountDigits(String(preset))}
+                        className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-emerald-500/20 hover:text-emerald-300 border border-slate-700 font-mono-code font-bold transition disabled:opacity-40"
+                      >
+                        +{preset.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-200 block mb-1.5">ໝາຍເຫດການຝາກເງິນ (Note)</label>
+                  <input
+                    type="text"
+                    disabled={selectedCustomer.status === 'SUSPENDED'}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="ເຊັ່ນ: ຝາກເງິນສົດໜ້າເຄົາເຕີ, ໂບນັດກິດຈະກຳ..."
+                    className="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-white disabled:opacity-40"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-300 block mb-1">ພະນັກງານຜູ້ທຳລາຍການ</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={`${staffProfile.displayName} (${staffProfile.role})`}
+                      className="w-full rounded-2xl bg-slate-900/70 border border-slate-800 px-3.5 py-2.5 text-slate-300 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-300 block mb-1">ສາຂາທີ່ທຳລາຍການ</label>
+                    <select
+                      value={branch}
+                      onChange={(e) => setBranch(e.target.value)}
+                      className="w-full rounded-2xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-white font-bold"
+                    >
+                      {BRANCH_LIST.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting || selectedCustomer.status === 'SUSPENDED' || Number(amountDigits) <= 0}
+                  className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-slate-950 font-extrabold text-sm shadow-xl disabled:opacity-40 transition"
+                >
+                  {isSubmitting
+                    ? 'ກຳລັງບັນທຶກທຸລະກຳຝາກເງິນ...'
+                    : `ຢືນຢັນຝາກເງິນ ${formatLAK(amountDigits || 0)}`}
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* Deposit Receipt Modal */}
+          {depositReceipt && createPortal(
+            <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+              <div className="max-w-md w-full rounded-[34px] pixel-elevated p-6 space-y-4 text-xs">
+                <div className="flex items-center justify-between border-b border-dashed border-slate-700 pb-3.5">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+                    <div>
+                      <h3 className="text-sm font-extrabold text-white">ໃບຢັ້ງຢືນການຝາກເງິນສຳເລັດ</h3>
+                      <p className="text-[10px] text-slate-400">LAO MINI BANK 2.1 • DEPOSIT RECEIPT</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setDepositReceipt(null)} className="p-1.5 rounded-full bg-slate-800 text-slate-300">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="text-center py-2">
+                  <p className="text-slate-400">ຈຳນວນເງິນທີ່ຝາກເຂົ້າບັນຊີ</p>
+                  <p className="text-3xl font-extrabold font-mono-code text-emerald-400 mt-1">
+                    +{formatLAK(depositReceipt.amount)}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-slate-950/80 border border-slate-800 p-4 space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Transaction ID:</span>
+                    <span className="font-mono-code font-bold text-sky-400">{depositReceipt.txId}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ຊື່ບັນຊີລູກຄ້າ:</span>
+                    <span className="font-bold text-white">{depositReceipt.customerName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ເລກບັນຊີ 12 ຫຼັກ:</span>
+                    <span className="font-mono-code font-bold text-white">{formatAccountNumber(depositReceipt.accountNumber)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ຍອດເງິນໃໝ່ຂອງລູກຄ້າ:</span>
+                    <span className="font-mono-code font-extrabold text-emerald-400">{formatLAK(depositReceipt.newBalance)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ພະນັກງານຜູ້ທຳລາຍການ:</span>
+                    <span className="font-bold text-slate-200">{depositReceipt.staffName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ສາຂາ:</span>
+                    <span className="font-bold text-slate-200">{depositReceipt.branch}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ວັນທີ ແລະ ເວລາ:</span>
+                    <span className="font-mono-code text-slate-300">{fmtDate(depositReceipt.createdAt)}</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setDepositReceipt(null)}
+                  className="w-full py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold"
+                >
+                  ສຳເລັດ (ປິດໃບບິນ)
+                </button>
+              </div>
+            </div>,
+            document.body
+          )}
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // PART 3 — CUSTOMER MANAGEMENT CENTER & 4-TAB CUSTOMER DETAILS MODAL
+    // ============================================================================
+    function CustomerManagementCenter({
+      customers,
+      canSuspend,
+      onOpenQrScanner,
+      onSelectCustomerForDetails,
+      onStartDepositForCustomer
+    }) {
+      const [queryStr, setQueryStr] = useState('');
+      const [statusFilter, setStatusFilter] = useState('ALL');
+
+      const filtered = useMemo(() => {
+        const q = queryStr.trim().toLowerCase();
+        const cleanDigits = queryStr.replace(/\s+/g, '');
+        return customers.filter((c) => {
+          const matchesStatus = statusFilter === 'ALL' || (c.status || 'ACTIVE') === statusFilter;
+          const matchesQuery =
+            !q ||
+            (c.displayName || '').toLowerCase().includes(q) ||
+            (c.accountNumber || '').includes(cleanDigits) ||
+            (c.uid || '').toLowerCase().includes(q) ||
+            (c.accountId || '').toLowerCase().includes(q);
+          return matchesStatus && matchesQuery;
+        });
+      }, [customers, queryStr, statusFilter]);
+
+      return (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
+                <Users className="w-6 h-6 text-sky-400" />
+                Customer Management Center (ສູນຄຸ້ມຄອງລູກຄ້າ)
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                ຄົ້ນຫາດ້ວຍເລກບັນຊີ 12 ຫຼັກ, ຊື່ລູກຄ້າ, UID ຫຼື ສະແກນ QR ລູກຄ້າ ({customers.length} ບັນຊີ)
+              </p>
+            </div>
+            <button
+              onClick={onOpenQrScanner}
+              className="px-4 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg"
+            >
+              <QrCode className="w-4 h-4" /> ສະແກນ QR ລູກຄ້າ
+            </button>
+          </div>
+
+          <div className="rounded-[28px] pixel-card p-4 flex flex-col sm:flex-row gap-3 text-xs">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={queryStr}
+                onChange={(e) => setQueryStr(e.target.value)}
+                placeholder="ຄົ້ນຫາດ້ວຍເລກບັນຊີ 12 ຫຼັກ, ຊື່ລູກຄ້າ, ຫຼື UID..."
+                className="w-full rounded-2xl bg-slate-900 border border-slate-700 pl-10 pr-4 py-3 text-white focus:outline-none focus:border-sky-400"
+              />
+            </div>
+
+            <div className="flex gap-1.5">
+              {[
+                { id: 'ALL', label: 'ທັງໝົດ' },
+                { id: 'ACTIVE', label: 'ໃຊ້ງານປົກກະຕິ' },
+                { id: 'SUSPENDED', label: 'ຖືກລະງັບ' }
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  onClick={() => setStatusFilter(st.id)}
+                  className={`px-3.5 py-2.5 rounded-2xl font-bold transition ${
+                    statusFilter === st.id
+                      ? 'bg-sky-500 text-slate-950'
+                      : 'bg-slate-900 border border-slate-700 text-slate-300'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="rounded-[30px] pixel-card p-10 text-center space-y-2 text-xs text-slate-400">
+              <Users className="w-10 h-10 mx-auto text-slate-600" />
+              <p className="font-bold text-slate-200">ບໍ່ພົບຂໍ້ມູນລູກຄ້າທີ່ຄົ້ນຫາ</p>
+              <p>ກະລຸນາກວດສອບເລກບັນຊີ 12 ຫຼັກ, ຊື່ ຫຼື UID ຄືນໃໝ່</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {filtered.map((cust) => (
+                <div
+                  key={cust.accountNumber}
+                  onClick={() => onSelectCustomerForDetails(cust)}
+                  className="cursor-pointer rounded-[28px] pixel-card p-5 hover:border-sky-400/50 transition space-y-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center font-extrabold text-base overflow-hidden shrink-0">
+                        {cust.photoURL ? (
+                          <img src={cust.photoURL} alt="avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          (cust.displayName || 'L')[0]
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold text-white truncate">{cust.displayName}</p>
+                        <p className="font-mono-code text-sky-400 font-bold">{formatAccountNumber(cust.accountNumber)}</p>
+                        <p className="font-mono-code text-[10px] text-slate-400 truncate">UID: {cust.uid}</p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${
+                        cust.status === 'SUSPENDED'
+                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                      }`}
+                    >
+                      {cust.status === 'SUSPENDED' ? 'ຖືກລະງັບ' : 'ໃຊ້ງານປົກກະຕິ'}
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-sky-400" /> ກົດເພື່ອເບິ່ງລາຍລະອຽດ 4 ໝວດ
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStartDepositForCustomer(cust);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-extrabold"
+                    >
+                      + ຝາກເງິນ
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function CustomerDetailsModal({
+      customerSummary,
+      canSuspend,
+      canDeposit,
+      onClose,
+      onToggleSuspend,
+      onDepositClick
+    }) {
+      const [detailTab, setDetailTab] = useState('overview'); // 'overview' | 'cards' | 'transactions' | 'actions'
+      const [loading, setLoading] = useState(true);
+      const [loadError, setLoadError] = useState('');
+      const [fullAccount, setFullAccount] = useState(customerSummary);
+      const [customerCards, setCustomerCards] = useState([]);
+      const [customerDelReqs, setCustomerDelReqs] = useState([]);
+      const [customerTxs, setCustomerTxs] = useState([]);
+      const [txTypeFilter, setTxTypeFilter] = useState('ALL');
+      const [suspendReason, setSuspendReason] = useState('');
+      const [actionBusy, setActionBusy] = useState(false);
+
+      const fetchCompleteCustomerData = useCallback(async () => {
+        setLoading(true);
+        setLoadError('');
+        try {
+          const uid = customerSummary.uid;
+          if (!uid) throw new Error('ບໍ່ພົບ UID ຂອງບັນຊີລູກຄ້າ');
+
+          const [accSnap, cardsSnap, txsSnap, delReqsSnap] = await Promise.all([
+            getDoc(doc(db, 'artifacts', appId, 'users', uid, 'profile', 'account')),
+            getDocs(collection(db, 'artifacts', appId, 'users', uid, 'virtual_cards')),
+            getDocs(collection(db, 'artifacts', appId, 'users', uid, 'transactions')),
+            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'card_deletion_requests'))
+          ]);
+
+          if (accSnap.exists()) {
+            setFullAccount({ ...customerSummary, ...accSnap.data(), uid });
+          }
+
+          const cardsList = cardsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          cardsList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+          setCustomerCards(cardsList);
+
+          const txList = txsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          txList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+          setCustomerTxs(txList);
+
+          const delList = delReqsSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((r) => r.uid === uid);
+          delList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+          setCustomerDelReqs(delList);
+        } catch (err) {
+          setLoadError(err?.message || 'ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດຂໍ້ມູນລູກຄ້າ');
+        } finally {
+          setLoading(false);
+        }
+      }, [customerSummary]);
+
+      useEffect(() => {
+        fetchCompleteCustomerData();
+      }, [fetchCompleteCustomerData]);
+
+      const filteredTxs = useMemo(() => {
+        if (txTypeFilter === 'ALL') return customerTxs;
+        if (txTypeFilter === 'DEPOSIT') return customerTxs.filter((t) => t.type === 'DEPOSIT' || (t.type || '').includes('ຝາກ'));
+        if (txTypeFilter === 'WITHDRAW') return customerTxs.filter((t) => (t.type || '').includes('ຖອນ'));
+        if (txTypeFilter === 'TRANSFER_OUT') return customerTxs.filter((t) => t.direction === 'OUT' && (t.type || '').includes('ໂອນ'));
+        if (txTypeFilter === 'TRANSFER_IN') return customerTxs.filter((t) => t.direction === 'IN' && t.type !== 'DEPOSIT');
+        return customerTxs;
+      }, [customerTxs, txTypeFilter]);
+
+      return createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5" onClick={onClose}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-3xl w-full max-h-[92vh] overflow-y-auto rounded-[34px] pixel-elevated p-5 sm:p-7 space-y-5 text-xs"
+          >
+            {/* Modal Top Bar */}
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-14 h-14 rounded-3xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center text-xl font-extrabold overflow-hidden shrink-0">
+                  {fullAccount?.photoURL ? (
+                    <img src={fullAccount.photoURL} alt="avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    (fullAccount?.displayName || 'L')[0]
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-extrabold text-white truncate">{fullAccount?.displayName}</h3>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        fullAccount?.status === 'SUSPENDED'
+                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                      }`}
+                    >
+                      {fullAccount?.status === 'SUSPENDED' ? 'ຖືກລະງັບຊົ່ວຄາວ' : 'ACTIVE'}
+                    </span>
+                  </div>
+                  <p className="font-mono-code text-sky-400 font-bold mt-0.5">
+                    {formatAccountNumber(fullAccount?.accountNumber)} • {fullAccount?.accountId}
+                  </p>
+                  <p className="font-mono-code text-[10px] text-slate-400 truncate">UID: {fullAccount?.uid}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={fetchCompleteCustomerData}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+                  title="ຣີເຟຣຊຂໍ້ມູນ"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* 4-Section Navigation Tabs */}
+            <div className="grid grid-cols-4 gap-1.5 bg-slate-950/80 p-1.5 rounded-2xl border border-slate-800">
+              {[
+                { id: 'overview', label: 'Overview', sub: 'ພາບລວມ' },
+                { id: 'cards', label: 'Cards', sub: `ບັດ (${customerCards.length})` },
+                { id: 'transactions', label: 'Transactions', sub: `ປະຫວັດ (${customerTxs.length})` },
+                { id: 'actions', label: 'Actions', sub: 'ຈັດການບັນຊີ' }
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setDetailTab(t.id)}
+                  className={`py-2.5 px-2 rounded-xl text-center transition ${
+                    detailTab === t.id
+                      ? 'bg-sky-500 text-slate-950 font-extrabold shadow'
+                      : 'text-slate-300 hover:bg-slate-800/70 font-bold'
+                  }`}
+                >
+                  <p className="text-xs">{t.label}</p>
+                  <p className={`text-[10px] ${detailTab === t.id ? 'text-slate-900' : 'text-slate-400'}`}>{t.sub}</p>
+                </button>
+              ))}
+            </div>
+
+            {/* Loading / Error States */}
+            {loading ? (
+              <div className="py-12 text-center space-y-2 text-slate-400">
+                <RefreshCw className="w-7 h-7 mx-auto text-sky-400 animate-spin" />
+                <p className="font-bold">ກຳລັງໂຫຼດຂໍ້ມູນບັນຊີ, ບັດ ແລະ ປະຫວັດທຸລະກຳຈາກ Firebase...</p>
+              </div>
+            ) : loadError ? (
+              <div className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-5 text-center space-y-3 text-rose-200">
+                <p className="font-extrabold">{loadError}</p>
+                <button
+                  onClick={fetchCompleteCustomerData}
+                  className="px-4 py-2 rounded-xl bg-rose-600 text-white font-bold"
+                >
+                  ລອງໂຫຼດຄືນໃໝ່
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* TAB 1: OVERVIEW */}
+                {detailTab === 'overview' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-4">
+                        <p className="text-[11px] text-slate-400">ຍອດເງິນຄົງເຫຼືອ (Simulated)</p>
+                        <p className="text-xl font-extrabold font-mono-code text-emerald-400 mt-1">
+                          {formatLAK(fullAccount?.balance || 0)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-4">
+                        <p className="text-[11px] text-slate-400">ລາຍຮັບທັງໝົດ (Total Received)</p>
+                        <p className="text-lg font-extrabold font-mono-code text-sky-400 mt-1">
+                          {formatLAK(fullAccount?.totalReceived || 0)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-4">
+                        <p className="text-[11px] text-slate-400">ລາຍຈ່າຍທັງໝົດ (Total Spent)</p>
+                        <p className="text-lg font-extrabold font-mono-code text-rose-400 mt-1">
+                          {formatLAK(fullAccount?.totalSpent || 0)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 space-y-2.5">
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">ອີເມວ:</span>
+                        <span className="font-bold text-white">{fullAccount?.email || '-'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">ແຂວງ / ປີເກີດ:</span>
+                        <span className="font-bold text-white">
+                          {fullAccount?.province || 'ບໍ່ໄດ້ລະບຸ'}{fullAccount?.birthYear ? ` (${fullAccount.birthYear})` : ''}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">ປະເພດບັນຊີ:</span>
+                        <span className="font-bold text-slate-200">{fullAccount?.accountType || 'LAO MINI BANK 2.0'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">ວັນທີສະໝັກ (Registration Date):</span>
+                        <span className="font-mono-code text-slate-200">{fmtDate(fullAccount?.openedAt)}</span>
+                      </div>
+                      {fullAccount?.suspendReason && (
+                        <div className="pt-2 border-t border-slate-800 text-rose-300 font-bold">
+                          ເຫດຜົນການລະງັບ: {fullAccount.suspendReason}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 2: CARDS & CARD DELETION REQUESTS */}
+                {detailTab === 'cards' && (
+                  <div className="space-y-4">
+                    <h4 className="font-extrabold text-white">ບັດ ATM ຂອງລູກຄ້າ ({customerCards.length})</h4>
+                    {customerCards.length === 0 ? (
+                      <p className="text-center py-6 text-slate-400 bg-slate-950/50 rounded-2xl">
+                        ລູກຄ້າຄົນນີ້ຍັງບໍ່ມີບັດ ATM ໃນລະບົບ
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {customerCards.map((card) => (
+                          <div key={card.id || card.cardId} className="rounded-2xl bg-slate-950/80 border border-slate-800 p-4 space-y-2">
+                            <div className="flex justify-between items-center">
+                              <span className="font-extrabold text-sky-400">
+                                {card.cardType === 'PHYSICAL' ? 'PHYSICAL CARD' : 'VIRTUAL CARD'}
+                              </span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                  card.status === 'DELETED'
+                                    ? 'bg-slate-700 text-slate-300'
+                                    : card.status === 'FROZEN'
+                                    ? 'bg-amber-500/20 text-amber-300'
+                                    : 'bg-emerald-500/20 text-emerald-300'
+                                }`}
+                              >
+                                {card.status}
+                              </span>
+                            </div>
+                            <p className="font-mono-code font-bold text-white">{card.cardNumber}</p>
+                            <p className="text-[11px] text-slate-400">Card ID: <span className="font-mono-code">{card.cardId}</span></p>
+                            <p className="text-[11px] text-slate-400">ຊື່ບົນບັດ: {card.holderName} • ໝົດອາຍຸ: {card.expirySim}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {customerDelReqs.length > 0 && (
+                      <div className="space-y-2 pt-2">
+                        <h4 className="font-extrabold text-amber-400">ປະຫວັດຄຳຂໍລຶບບັດ ({customerDelReqs.length})</h4>
+                        {customerDelReqs.map((dr) => (
+                          <div key={dr.id} className="rounded-2xl bg-slate-950/70 border border-slate-800 p-3.5 flex justify-between items-center gap-2">
+                            <div>
+                              <p className="font-bold text-white">{dr.cardId} ({dr.cardType})</p>
+                              <p className="text-[11px] text-slate-400">ເຫດຜົນ: {dr.reason}</p>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-full bg-slate-800 font-extrabold text-[10px]">{dr.status}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* TAB 3: TRANSACTIONS */}
+                {detailTab === 'transactions' && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { id: 'ALL', label: 'ທັງໝົດ' },
+                        { id: 'DEPOSIT', label: 'ຝາກເງິນ' },
+                        { id: 'WITHDRAW', label: 'ຖອນເງິນຈຳລອງ' },
+                        { id: 'TRANSFER_OUT', label: 'ໂອນອອກ' },
+                        { id: 'TRANSFER_IN', label: 'ຮັບເງິນ' }
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          onClick={() => setTxTypeFilter(f.id)}
+                          className={`px-3 py-1.5 rounded-xl font-bold ${
+                            txTypeFilter === f.id ? 'bg-sky-500 text-slate-950' : 'bg-slate-900 border border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {filteredTxs.length === 0 ? (
+                      <p className="text-center py-8 text-slate-400 bg-slate-950/50 rounded-2xl">
+                        ບໍ່ມີປະຫວັດທຸລະກຳໃນໝວດນີ້
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                        {filteredTxs.map((tx) => {
+                          const isIn = tx.direction === 'IN';
+                          return (
+                            <div key={tx.txId} className="rounded-2xl bg-slate-950/80 border border-slate-800 p-3.5 flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-white truncate">{tx.title}</p>
+                                <p className="font-mono-code text-[10px] text-slate-400">
+                                  {tx.txId} • {fmtDate(tx.createdAt)}
+                                </p>
+                                {tx.counterparty && <p className="text-[11px] text-slate-400 truncate">{tx.counterparty}</p>}
+                              </div>
+                              <span
+                                className={`font-mono-code font-extrabold text-sm shrink-0 ${
+                                  isIn ? 'text-emerald-400' : 'text-rose-400'
+                                }`}
+                              >
+                                {isIn ? '+' : '-'}{formatLAK(tx.amount)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* TAB 4: ACTIONS */}
+                {detailTab === 'actions' && (
+                  <div className="space-y-4">
+                    {canDeposit && (
+                      <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="font-extrabold text-emerald-300 text-sm">ຝາກເງິນໃຫ້ລູກຄ້າຄົນນີ້</p>
+                          <p className="text-slate-300">ເປີດໜ້າຝາກເງິນພ້ອມເລືອກບັນຊີ {formatAccountNumber(fullAccount?.accountNumber)} ທັນທີ</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={fullAccount?.status === 'SUSPENDED'}
+                          onClick={() => onDepositClick(fullAccount)}
+                          className="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold disabled:opacity-40"
+                        >
+                          ໄປໜ້າຝາກເງິນ
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="rounded-2xl bg-slate-950/80 border border-slate-800 p-4 space-y-3">
+                      <p className="font-extrabold text-white text-sm">
+                        {fullAccount?.status === 'SUSPENDED' ? 'ປົດລະງັບບັນຊີລູກຄ້າ (Unsuspend Account)' : 'ລະງັບບັນຊີລູກຄ້າ (Suspend Account)'}
+                      </p>
+                      {!canSuspend ? (
+                        <p className="text-amber-300 font-bold">
+                          ⚠ ບົດບາດ STAFF ບໍ່ສາມາດລະງັບ ຫຼື ປົດລະງັບບັນຊີໄດ້ (ສະເພາະ MANAGER ຫຼື ADMIN)
+                        </p>
+                      ) : (
+                        <>
+                          <input
+                            type="text"
+                            value={suspendReason}
+                            onChange={(e) => setSuspendReason(e.target.value)}
+                            placeholder="ລະບຸເຫດຜົນການລະງັບ / ປົດລະງັບບັນຊີ (ບັງຄັບ)..."
+                            className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={actionBusy || !suspendReason.trim()}
+                            onClick={async () => {
+                              setActionBusy(true);
+                              const nextSt = await onToggleSuspend(fullAccount, suspendReason);
+                              if (nextSt) {
+                                setFullAccount((prev) => ({
+                                  ...prev,
+                                  status: nextSt,
+                                  suspendReason: nextSt === 'SUSPENDED' ? suspendReason : ''
+                                }));
+                                setSuspendReason('');
+                              }
+                              setActionBusy(false);
+                            }}
+                            className={`px-5 py-3 rounded-2xl font-extrabold text-white disabled:opacity-40 ${
+                              fullAccount?.status === 'SUSPENDED'
+                                ? 'bg-emerald-600 hover:bg-emerald-500'
+                                : 'bg-rose-600 hover:bg-rose-500'
+                            }`}
+                          >
+                            {actionBusy
+                              ? 'ກຳລັງບັນທຶກ...'
+                              : fullAccount?.status === 'SUSPENDED'
+                              ? 'ຢືນຢັນປົດລະງັບບັນຊີ'
+                              : 'ຢືນຢັນລະງັບບັນຊີ'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>,
+        document.body
+      );
+    }
+
+    // ============================================================================
+    // PART 4 — CARD DELETION REQUESTS MANAGEMENT SECTION
+    // ============================================================================
+    function CardDeletionRequestsSection({ requests, onProcessRequest, onInspectCustomerAccount }) {
+      const [statusFilter, setStatusFilter] = useState('PENDING');
+      const [rejectReasons, setRejectReasons] = useState({});
+      const [busyId, setBusyId] = useState('');
+
+      const filtered = useMemo(() => {
+        if (statusFilter === 'ALL') return requests;
+        return requests.filter((r) => r.status === statusFilter);
+      }, [requests, statusFilter]);
+
+      return (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
+                <Trash2 className="w-6 h-6 text-rose-400" />
+                Card Deletion Requests (ຄຳຂໍລຶບບັດ ATM)
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                ກວດສອບເຈົ້າຂອງບັດ, Card ID ແລະ ອະນຸມັດ/ປະຕິເສດຄຳຂໍລຶບບັດ (ຮັກສາປະຫວັດທຸລະກຳເກົ່າທັງໝົດ)
+              </p>
+            </div>
+
+            <div className="flex gap-1.5 text-xs">
+              {[
+                { id: 'PENDING', label: `ລໍຖ້າອະນຸມັດ (${requests.filter((r) => r.status === 'PENDING').length})` },
+                { id: 'APPROVED', label: 'ອະນຸມັດແລ້ວ' },
+                { id: 'REJECTED', label: 'ປະຕິເສດແລ້ວ' },
+                { id: 'ALL', label: 'ທັງໝົດ' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3.5 py-2 rounded-2xl font-bold transition ${
+                    statusFilter === tab.id ? 'bg-sky-500 text-slate-950' : 'bg-slate-900 border border-slate-700 text-slate-300'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="rounded-[30px] pixel-card p-10 text-center text-xs text-slate-400 space-y-2">
+              <CreditCard className="w-10 h-10 mx-auto text-slate-600" />
+              <p className="font-bold text-slate-200">ບໍ່ມີລາຍການຄຳຂໍລຶບບັດໃນໝວດນີ້</p>
+            </div>
+          ) : (
+            <div className="space-y-3.5 text-xs">
+              {filtered.map((req) => {
+                const reqKey = req.deletionReqId || req.id;
+                const isBusy = busyId === reqKey;
+                return (
+                  <div key={reqKey} className="rounded-[28px] pixel-card p-5 space-y-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-code font-extrabold text-sky-400">{reqKey}</span>
+                          <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 font-bold">
+                            {req.cardType === 'PHYSICAL' ? 'PHYSICAL CARD' : 'VIRTUAL CARD'}
+                          </span>
+                          <span className="font-mono-code text-slate-300 font-bold">Card ID: {req.cardId}</span>
+                        </div>
+                        <p className="text-sm font-extrabold text-white">
+                          ລູກຄ້າ: {req.customerName} • ເລກບັນຊີ: <span className="font-mono-code text-sky-400">{formatAccountNumber(req.accountNumber)}</span>
+                        </p>
+                        <p className="font-mono-code text-[10px] text-slate-400">Customer UID: {req.uid}</p>
+                        {req.cardNumberMasked && (
+                          <p className="text-slate-300">ເລກບັດ: <span className="font-mono-code font-bold">{req.cardNumberMasked}</span></p>
+                        )}
+                      </div>
+
+                      <div className="text-right space-y-1">
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-[10px] font-extrabold ${
+                            req.status === 'PENDING'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                              : req.status === 'APPROVED'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                              : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                        <p className="font-mono-code text-[10px] text-slate-400">{fmtDate(req.createdAt)}</p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-1">
+                      <p className="text-slate-400 text-[11px]">ເຫດຜົນທີ່ລູກຄ້າຂໍລຶບບັດ:</p>
+                      <p className="font-bold text-white">{req.reason}</p>
+                      {req.rejectReason && (
+                        <p className="text-rose-300 font-bold pt-1">ເຫດຜົນທີ່ປະຕິເສດ: {req.rejectReason}</p>
+                      )}
+                      {req.processedByName && (
+                        <p className="text-[10px] text-slate-400 pt-1">
+                          ດຳເນີນການໂດຍ: {req.processedByName} • {fmtDate(req.processedAt)}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onInspectCustomerAccount(req.accountNumber)}
+                        className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1.5"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-sky-400" /> ກວດສອບບັນຊີລູກຄ້າ
+                      </button>
+
+                      {req.status === 'PENDING' && (
+                        <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2">
+                          <input
+                            type="text"
+                            value={rejectReasons[reqKey] || ''}
+                            onChange={(e) => setRejectReasons((p) => ({ ...p, [reqKey]: e.target.value }))}
+                            placeholder="ລະບຸເຫດຜົນ (ຈຳເປັນຫາກກົດ Reject)..."
+                            className="sm:w-64 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyId(reqKey);
+                              await onProcessRequest(req, 'APPROVED');
+                              setBusyId('');
+                            }}
+                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold disabled:opacity-40"
+                          >
+                            {isBusy ? 'ກຳລັງດຳເນີນການ...' : 'Approve (ອະນຸມັດລຶບບັດ)'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyId(reqKey);
+                              await onProcessRequest(req, 'REJECTED', rejectReasons[reqKey] || '');
+                              setBusyId('');
+                            }}
+                            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold disabled:opacity-40"
+                          >
+                            Reject (ປະຕິເສດ)
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // PHYSICAL CARD REQUESTS SECTION
+    // ============================================================================
+    function CardRequestsSection({ requests, canApprove, onUpdateStatus }) {
+      const [rejectReasons, setRejectReasons] = useState({});
+
+      return (
+        <div className="space-y-4">
+          <h2 className="text-xl font-extrabold text-white">ຈັດການຄຳຂໍບັດແຂງ (Physical Card Requests)</h2>
+          {requests.length === 0 ? (
+            <div className="rounded-[30px] pixel-card p-10 text-center text-xs text-slate-400">
+              ຍັງບໍ່ມີຄຳຂໍອອກບັດແຂງ
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {requests.map((req) => (
+                <div key={req.requestId} className="rounded-[28px] pixel-card p-5 space-y-3 text-xs">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <p className="font-mono-code font-extrabold text-sky-400">{req.requestId}</p>
+                      <p className="text-sm font-bold text-white mt-0.5">
+                        {req.customerName} (ບັນຊີ: {formatAccountNumber(req.accountNumber)})
+                      </p>
+                      <p className="text-slate-400">
+                        ຊື່ບົນບັດ: {req.holderName} • ສາຂາຮັບບັດ: {req.pickupBranch}
+                      </p>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 font-extrabold h-fit">
+                      {req.status}
+                    </span>
+                  </div>
+
+                  {canApprove && req.status !== 'COLLECTED' && req.status !== 'REJECTED' && (
+                    <div className="space-y-2.5 pt-2 border-t border-slate-800">
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => onUpdateStatus(req, 'APPROVED')} className="px-3 py-2 rounded-xl bg-sky-600 font-bold">
+                          1. ອະນຸມັດຄຳຂໍ
+                        </button>
+                        <button onClick={() => onUpdateStatus(req, 'PREPARING')} className="px-3 py-2 rounded-xl bg-indigo-600 font-bold">
+                          2. ກຳລັງຜະລິດບັດ
+                        </button>
+                        <button onClick={() => onUpdateStatus(req, 'READY_FOR_PICKUP')} className="px-3 py-2 rounded-xl bg-amber-600 font-bold">
+                          3. ພ້ອມຮັບທີ່ທະນາຄານ
+                        </button>
+                        <button onClick={() => onUpdateStatus(req, 'COLLECTED')} className="px-3 py-2 rounded-xl bg-emerald-600 font-bold">
+                          4. ຢືນຢັນລູກຄ້າຮັບບັດແລ້ວ
+                        </button>
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={rejectReasons[req.requestId] || ''}
+                          onChange={(e) => setRejectReasons((p) => ({ ...p, [req.requestId]: e.target.value }))}
+                          placeholder="ເຫດຜົນຫາກປະຕິເສດຄຳຂໍ..."
+                          className="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-white"
+                        />
+                        <button
+                          onClick={() => onUpdateStatus(req, 'REJECTED', rejectReasons[req.requestId] || '')}
+                          className="px-4 py-2 rounded-xl bg-rose-600 font-bold"
+                        >
+                          ປະຕິເສດ
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // ANNOUNCEMENT MANAGER SECTION
+    // ============================================================================
+    function AnnouncementManagerSection({ announcements, staffProfile, onWriteAudit, notify }) {
+      const [title, setTitle] = useState('');
+      const [message, setMessage] = useState('');
+      const [category, setCategory] = useState('ແຈ້ງຂ່າວສານ');
+      const [priority, setPriority] = useState('NORMAL');
+      const [endAt, setEndAt] = useState('');
+
+      const handlePublish = async (e) => {
+        e.preventDefault();
+        if (!title.trim() || !message.trim()) return;
+        const id = `ANN-${Date.now().toString(36).toUpperCase()}`;
+        const nowIso = new Date().toISOString();
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'announcements', id), {
+          id,
+          title: title.trim(),
+          message: message.trim(),
+          category,
+          priority,
+          active: true,
+          startAt: nowIso,
+          endAt: endAt ? new Date(endAt).toISOString() : '',
+          createdBy: staffProfile.displayName,
+          createdAt: nowIso
+        });
+        await onWriteAudit('PUBLISH_ANNOUNCEMENT', id, title.trim());
+        setTitle('');
+        setMessage('');
+        notify('success', 'ເຜີຍແຜ່ປະກາດໄປຍັງແອັບລູກຄ້າທຸກຄົນແລ້ວ!');
+      };
+
+      return (
+        <div className="space-y-5">
+          <form onSubmit={handlePublish} className="rounded-[30px] pixel-card p-6 space-y-3 text-xs">
+            <h2 className="text-base font-extrabold text-white">ສ້າງປະກາດສ່ວນກາງໃໝ່ (Realtime ຫາລູກຄ້າທຸກຄົນ)</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-xl bg-slate-900 border border-slate-700 p-2.5 font-bold text-white">
+                <option value="ແຈ້ງປັບປຸງລະບົບ">ແຈ້ງປັບປຸງລະບົບ</option>
+                <option value="ແຈ້ງປິດປັບປຸງຊົ່ວຄາວ">ແຈ້ງປິດປັບປຸງຊົ່ວຄາວ</option>
+                <option value="ແຈ້ງຂ່າວສານ">ແຈ້ງຂ່າວສານ</option>
+                <option value="ແຈ້ງເຕືອນສຳຄັນ">ແຈ້ງເຕືອນສຳຄັນ</option>
+                <option value="ແຈ້ງການປ່ຽນແປງບໍລິການ">ແຈ້ງການປ່ຽນແປງບໍລິການ</option>
+              </select>
+              <select value={priority} onChange={(e) => setPriority(e.target.value)} className="rounded-xl bg-slate-900 border border-slate-700 p-2.5 font-bold text-white">
+                <option value="NORMAL">ລະດັບ: ທົ່ວໄປ</option>
+                <option value="HIGH">ລະດັບ: ສຳຄັນ</option>
+                <option value="CRITICAL">ລະດັບ: ດ່ວນທີ່ສຸດ (ສີແດງ)</option>
+              </select>
+              <input type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} className="rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-white" />
+            </div>
+            <input type="text" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ຫົວຂໍ້ປະກາດ..." className="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 font-bold text-white" />
+            <textarea rows={3} required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="ເນື້ອໃນລາຍລະອຽດປະກາດ..." className="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-white" />
+            <button type="submit" className="px-5 py-3 rounded-2xl bg-sky-500 text-slate-950 font-extrabold">
+              ເຜີຍແຜ່ປະກາດທັນທີ
+            </button>
+          </form>
+
+          <div className="space-y-2.5 text-xs">
+            {announcements.map((ann) => (
+              <div key={ann.id} className="rounded-2xl pixel-card p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="font-extrabold text-sky-400">[{ann.category}] {ann.title}</span>
+                  <p className="text-slate-300 mt-1">{ann.message}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={async () => {
+                      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'announcements', ann.id), { active: !ann.active });
+                      await onWriteAudit('TOGGLE_ANNOUNCEMENT', ann.id, ann.active ? 'ປິດປະກາດ' : 'ເປີດປະກາດ');
+                    }}
+                    className={`px-3 py-1.5 rounded-xl font-bold ${ann.active ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}`}
+                  >
+                    {ann.active ? 'ກຳລັງສະແດງ' : 'ປິດຢູ່'}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'announcements', ann.id));
+                      await onWriteAudit('DELETE_ANNOUNCEMENT', ann.id, 'ລຶບປະກາດ');
+                    }}
+                    className="p-2 rounded-xl bg-rose-600/20 text-rose-400"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // SYSTEM CONTROL CENTER (ADMIN ONLY — SAFE ROLE ASSIGNMENT)
+    // ============================================================================
+    function SystemControlSection({ systemConfig, staffDirectory, staffProfile, onWriteAudit, notify }) {
+      const [msg, setMsg] = useState(systemConfig.maintenanceMessage || '');
+      const [endTime, setEndTime] = useState('');
+      const [newStaffUid, setNewStaffUid] = useState('');
+      const [newStaffName, setNewStaffName] = useState('');
+      const [newStaffEmail, setNewStaffEmail] = useState('');
+      const [newStaffRole, setNewStaffRole] = useState('STAFF');
+      const [newStaffBranch, setNewStaffBranch] = useState(BRANCH_LIST[0]);
+
+      const saveSystemSettings = async (patch, logAction) => {
+        const next = { ...systemConfig, ...patch };
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'system_settings', 'config'), next, { merge: true });
+        await onWriteAudit(logAction, 'system_settings/config', msg || logAction);
+        notify('success', 'ບັນທຶກການຕັ້ງຄ່າລະບົບສ່ວນກາງສຳເລັດ!');
+      };
+
+      return (
+        <div className="space-y-5 text-xs">
+          <div className="rounded-[30px] pixel-card p-6 space-y-4">
+            <h2 className="text-base font-extrabold flex items-center gap-2 text-amber-400">
+              <Wrench className="w-5 h-5" /> ຄວບຄຸມ Maintenance Mode ແລະ ການບໍລິການ
+            </h2>
+
+            <div className="flex items-center justify-between rounded-2xl bg-slate-900 border border-slate-800 p-4">
+              <div>
+                <p className="font-extrabold text-sm text-white">ໂໝດປິດປັບປຸງລະບົບ (Maintenance Mode)</p>
+                <p className="text-slate-400">ສະແດງແຈ້ງເຕືອນເທິງໜ້າຈໍລູກຄ້າທັນທີໂດຍບໍ່ເຮັດໃຫ້ແອັບຄ້າງ</p>
+              </div>
+              <button
+                onClick={() => saveSystemSettings({ maintenanceMode: !systemConfig.maintenanceMode }, 'TOGGLE_MAINTENANCE')}
+                className={`px-4 py-2.5 rounded-2xl font-extrabold ${
+                  systemConfig.maintenanceMode ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-white'
+                }`}
+              >
+                {systemConfig.maintenanceMode ? 'ກຳລັງເປີດ Maintenance' : 'ປິດ Maintenance'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                value={msg}
+                onChange={(e) => setMsg(e.target.value)}
+                placeholder="ຂໍ້ຄວາມແຈ້ງປັບປຸງລະບົບເຖິງລູກຄ້າ..."
+                className="rounded-xl bg-slate-900 border border-slate-700 p-3 text-white"
+              />
+              <input
+                type="datetime-local"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="rounded-xl bg-slate-900 border border-slate-700 p-3 text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {[
+                { key: 'transfer', label: 'ໂອນເງິນ' },
+                { key: 'qr', label: 'ລະບົບ QR' },
+                { key: 'mall', label: 'Mini Mall' },
+                { key: 'atm', label: 'ຕູ້ ATM' },
+                { key: 'cards', label: 'ອອກບັດໃໝ່' }
+              ].map((srv) => {
+                const disabled = Boolean(systemConfig.disabledServices?.[srv.key]);
+                return (
+                  <button
+                    key={srv.key}
+                    onClick={() =>
+                      saveSystemSettings(
+                        {
+                          disabledServices: {
+                            ...(systemConfig.disabledServices || {}),
+                            [srv.key]: !disabled
+                          }
+                        },
+                        `TOGGLE_SERVICE_${srv.key.toUpperCase()}`
+                      )
+                    }
+                    className={`p-2.5 rounded-xl font-bold border ${
+                      disabled ? 'bg-rose-500/20 border-rose-500 text-rose-300' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    }`}
+                  >
+                    {srv.label}: {disabled ? 'ປິດຊົ່ວຄາວ' : 'ເປີດ'}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              onClick={() =>
+                saveSystemSettings(
+                  {
+                    maintenanceMessage: msg,
+                    maintenanceEndTime: endTime ? new Date(endTime).toISOString() : ''
+                  },
+                  'UPDATE_MAINTENANCE_DETAILS'
+                )
+              }
+              className="px-5 py-3 rounded-2xl bg-sky-500 text-slate-950 font-extrabold"
+            >
+              ບັນທຶກຂໍ້ຄວາມ ແລະ ເວລາບຳລຸງຮັກສາ
+            </button>
+          </div>
+
+          {/* Staff Role Management (ADMIN ONLY) */}
+          <div className="rounded-[30px] pixel-card p-6 space-y-4">
+            <div>
+              <h3 className="text-base font-extrabold text-white">ກຳນົດສິດພະນັກງານ (ADMIN ONLY)</h3>
+              <p className="text-slate-400">ເພີ່ມ ຫຼື ປັບປຸງບົດບາດພະນັກງານ (STAFF, MANAGER, ADMIN) ແລະ ສະຖານະການໃຊ້ງານ</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              <input
+                type="text"
+                value={newStaffUid}
+                onChange={(e) => setNewStaffUid(e.target.value)}
+                placeholder="Firebase User UID"
+                className="rounded-xl bg-slate-900 border border-slate-700 p-2.5 font-mono-code text-white"
+              />
+              <input
+                type="text"
+                value={newStaffName}
+                onChange={(e) => setNewStaffName(e.target.value)}
+                placeholder="ຊື່ພະນັກງານ"
+                className="rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-white"
+              />
+              <select
+                value={newStaffRole}
+                onChange={(e) => setNewStaffRole(e.target.value)}
+                className="rounded-xl bg-slate-900 border border-slate-700 p-2.5 font-bold text-white"
+              >
+                <option value="STAFF">STAFF</option>
+                <option value="MANAGER">MANAGER</option>
+                <option value="ADMIN">ADMIN</option>
+              </select>
+              <select
+                value={newStaffBranch}
+                onChange={(e) => setNewStaffBranch(e.target.value)}
+                className="rounded-xl bg-slate-900 border border-slate-700 p-2.5 font-bold text-white"
+              >
+                {BRANCH_LIST.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+              <button
+                onClick={async () => {
+                  const targetUid = newStaffUid.trim();
+                  if (!targetUid) return;
+                  if (targetUid === staffProfile.uid && newStaffRole !== 'ADMIN') {
+                    return notify('error', 'ບໍ່ສາມາດຫຼຸດສິດ ADMIN ຂອງຕົນເອງໄດ້');
+                  }
+                  const nowIso = new Date().toISOString();
+                  await setDoc(
+                    doc(db, 'artifacts', appId, 'public', 'data', 'staff', targetUid),
+                    {
+                      uid: targetUid,
+                      displayName: newStaffName.trim() || 'ພະນັກງານທະນາຄານ',
+                      email: newStaffEmail.trim(),
+                      role: newStaffRole,
+                      branch: newStaffBranch,
+                      active: true,
+                      updatedAt: nowIso
+                    },
+                    { merge: true }
+                  );
+                  await onWriteAudit('ASSIGN_STAFF_ROLE', targetUid, `ກຳນົດສິດເປັນ ${newStaffRole} (${newStaffBranch})`);
+                  setNewStaffUid('');
+                  setNewStaffName('');
+                  setNewStaffEmail('');
+                  notify('success', 'ບັນທຶກສິດພະນັກງານສຳເລັດ!');
+                }}
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold py-2.5"
+              >
+                ເພີ່ມ / ອັບເດດສິດ
+              </button>
+            </div>
+
+            <div className="space-y-2 pt-2">
+              {staffDirectory.map((st) => (
+                <div key={st.uid} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 flex flex-wrap justify-between items-center gap-2">
+                  <div>
+                    <p className="font-bold text-white">
+                      {st.displayName} <span className="text-sky-400">({st.role})</span>
+                    </p>
+                    <p className="font-mono-code text-[10px] text-slate-400">{st.uid} {st.branch ? `• ${st.branch}` : ''}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`font-bold ${st.active === true ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {st.active === true ? '● ເປີດໃຊ້ງານ' : '● ປິດສິດ'}
+                    </span>
+                    {st.uid !== staffProfile.uid && (
+                      <button
+                        onClick={async () => {
+                          const nextActive = !(st.active === true);
+                          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'staff', st.uid), {
+                            active: nextActive,
+                            updatedAt: new Date().toISOString()
+                          });
+                          await onWriteAudit('TOGGLE_STAFF_ACTIVE', st.uid, nextActive ? 'ເປີດສິດພະນັກງານ' : 'ປິດສິດພະນັກງານ');
+                          notify('success', nextActive ? 'ເປີດໃຊ້ງານສິດພະນັກງານແລ້ວ' : 'ປິດສິດພະນັກງານແລ້ວ');
+                        }}
+                        className="px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold"
+                      >
+                        {st.active === true ? 'ປິດສິດ' : 'ເປີດສິດ'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    createRoot(document.getElementById('root')).render(<StaffApp />);
+  </script>
+</body>
+</html>
